@@ -119,6 +119,38 @@ def main():
     check("考试目录非空", len(curriculum.EXAMS) >= 10)
     check("示例题存在", len(curriculum.SAMPLE_QUESTIONS["MATH"]) >= 2)
 
+    section("8. Sia 教学形态")
+    import sia
+    check("四阶段齐全", [s["id"] for s in sia.stage_meta()] == ["hint", "walk", "check", "quiz"])
+    check("提示阶段不给答案措辞", "绝对不要给出答案" in sia.stage_system("hint"))
+    check("桌宠台词按 cue", "陪你" in sia.pet_say("idle") or "随时" in sia.pet_say("idle"))
+    check("未知 cue 回落", isinstance(sia.pet_say("不存在"), str) and sia.pet_say("不存在"))
+    board_steps = [{"title": "求导", "body": "对函数求导"}, {"title": "解零点", "body": "令导数为零"}]
+    tl = sia.board_timeline(board_steps)
+    check("板书时间轴帧数", len(tl["frames"]) == 2)
+    check("板书时间轴递增", tl["frames"][0]["t0"] < tl["frames"][1]["t0"])
+    plan = sia.build_plan("SAT", "1400", 7, ["二次函数"])
+    check("备考计划天数", len(plan["plan"]) == 7)
+    check("薄弱点注入专项训练", "二次函数" in plan["plan"][2]["tasks"][0])
+    check("薄弱点解析", "概率" in sia.parse_weak_points("二次函数、概率"))
+
+    section("9. 游戏化")
+    import game
+    game._save("points", 0)
+    game._save("badges", [])
+    pts, unlocked = game.award("ask")
+    check("积分累加", pts == 5 and game.state()["points"] == 5)
+    check("等级推导", game.state()["level"] == 1)
+    r1 = game.checkin()
+    r2 = game.checkin()
+    check("签到首次成功", r1["ok"] is True)
+    check("单日重复签到被拦", r2["ok"] is False)
+    check("皮肤切换", game.set_skin("mint")["ok"] is True and game.state()["skin"] == "mint")
+    check("未知皮肤拒绝", game.set_skin("不存在")["ok"] is False)
+    check("徽章解锁含第一步", any(b["id"] == "first_step" for b in unlocked)
+          or "first_step" in game.state()["badges"])
+    check("今日任务存在", len(game.state()["today"]) >= 2)
+
     print("\n" + "=" * 40)
     print("结果: %d 通过 / %d 失败" % (passed, failed))
     return 0 if failed == 0 else 1

@@ -8,9 +8,11 @@ from urllib.parse import urlparse, parse_qs
 
 import config
 import curriculum
+import game
 import memory
 import model_provider
 import paths
+import sia
 import store
 import tutor
 
@@ -66,7 +68,15 @@ class Handler(BaseHTTPRequestHandler):
                     "questions": int(store.get_progress("questions", "0")),
                     "streak": int(store.get_progress("streak", "0")),
                 },
+                "game": game.state(),
+                "stages": sia.stage_meta(),
             })
+        if path == "/api/game":
+            return ok(self, game.state())
+        if path == "/api/pet":
+            cue = q.get("cue", ["idle"])[0]
+            seed = int(q.get("seed", ["0"])[0] or 0)
+            return ok(self, {"text": sia.pet_say(cue, seed)})
         if path == "/api/sessions":
             return ok(self, store.list_sessions())
         if path == "/api/messages":
@@ -160,6 +170,67 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/streak":
             v = store.bump_counter("streak", 1)
             return ok(self, {"streak": v})
+
+        # ---- Sia 形态端点 ----
+        if path == "/api/stage/chat":
+            # 四阶段引导：把该阶段的系统提示注入导学请求
+            sid = b.get("sid", "")
+            question = b.get("question", "").strip()
+            stage = b.get("stage", "hint")
+            if not sid or not question:
+                return ok(self, {"error": "缺少 sid 或 question"}, 400)
+            hist = store.get_messages(sid)
+            subject = b.get("subject", "")
+            system = sia.stage_system(stage)
+            msgs = [{"role": "system", "content": system}]
+            if subject:
+                msgs.append({"role": "system", "content": "当前学科：%s" % subject})
+            for item in hist:
+                if item.get("role") in ("user", "assistant"):
+                    msgs.append({"role": item["role"], "content": item.get("content", "")})
+            msgs.append({"role": "user", "content": question})
+            reply = provider().chat(msgs)
+            store.add_message(sid, "user", question)
+            store.add_message(sid, "assistant", reply)
+            store.bump_counter("messages", 2)
+            store.bump_counter("questions", 1)
+            pts, unlocked = game.award("ask")
+            game.bump_goal("questions", 1)
+            return ok(self, {"reply": reply, "stage": stage, "cue": stage,
+                             "points": pts, "unlocked": unlocked,
+                             "game": game.state()})
+
+        if path == "/api/live/timeline":
+            steps = b.get("steps")
+            if not isinstance(steps, list) or not steps:
+                question = b.get("question", "")
+                answer = b.get("answer", "")
+                steps = tutor.parse_board(tutor.board_steps(provider(), answer, question))
+            tl = sia.board_timeline(steps)
+            store.bump_counter("board_reads", 1)
+            game.bump_goal("board", 1)
+            game.award("board")
+            return ok(self, tl)
+
+        if path == "/api/plan":
+            exam = b.get("exam", "SAT")
+            target = b.get("target", "")
+            days = int(b.get("days", 7) or 7)
+            weak = sia.parse_weak_points(b.get("weak", ""))
+            plan = sia.build_plan(exam, target, days, weak)
+            game.award("plan")
+            return ok(self, plan)
+
+        if path == "/api/game/checkin":
+            return ok(self, game.checkin())
+
+        if path == "/api/game/skin":
+            return ok(self, game.set_skin(b.get("skin", "classic")))
+
+        if path == "/api/game/bump":
+            action = b.get("action", "")
+            pts, unlocked = game.award(action, b.get("amount"))
+            return ok(self, {"points": pts, "unlocked": unlocked, "game": game.state()})
 
         return ok(self, {"error": "not found"}, 404)
 

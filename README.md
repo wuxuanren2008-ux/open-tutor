@@ -9,11 +9,15 @@ Sia 是面向留学生的付费 AI 辅导软件：解题对话、白板分步板
 
 ## 功能
 
-- 💬 **解题对话**：苏格拉底式引导，不直接给答案；带会话历史、多学科切换
-- 📋 **白板步骤**：把解答拆成可逐步揭示的板书（对应 Sia 的 board reveal）
+界面按 Sia 的产品形态设计：**桌宠常驻 + 侧边导航**，首页 / 对话导师 / Live 课堂 / 备考计划 / 练习场 / 我的成长 / 设置。
+
+- 🐾 **桌宠伙伴**：会说话、会眨眼，提问/签到/换阶段/完成板书时都有台词；5 种皮肤可换（对应 Sia 的桌宠状态机 + equipped_skin）
+- 💬 **对话导师 · 四阶段**：提示 → 演练 → 检查站 → 测验，一步步引导，不直接给答案（对应 Sia 四阶段教学法）
+- 📋 **Live 课堂**：白板按句揭示 + 打字机播放 + 暂停/重播，像老师边写边讲（对应 Sia 的 board reveal 时间轴；本地版用字数估算节奏，无云端 TTS）
 - 🧠 **间隔复习**：SM-2 简化版，1→3→7→16→35→60 天节奏，答错自动回炉（对应 tutor_memory）
 - 📚 **学习产物**：对话一键整理成笔记 / 解题过程 / 抽认卡，带版本号（对应 artifact_versions）
-- 🎯 **备考题库**：SAT / ACT / AP / 通用学科示例，数据可扩展（对应 test-prep）
+- 🎯 **备考计划**：选考试 → 定目标 → 按天计划 → 预测分，可注入薄弱知识点（对应 test-prep）
+- 🏆 **游戏化**：积分、等级、连续签到、徽章（对应 Sia 的 points / streak / badges / today）
 - ⚙️ **三种模型来源**，随时切换（对应 Sia 把模型调用放在服务端，这里交给你自己）
 
 ## 三种模型来源
@@ -63,10 +67,12 @@ open-tutor/
 ├── config.py           # 配置与密钥脱敏
 ├── model_provider.py   # 模型适配层：API / Ollama / 离线
 ├── tutor.py            # 导学、白板、产物生成
+├── sia.py              # Sia 形态：四阶段/桌宠台词/板书时间轴/备考计划
+├── game.py             # 游戏化：积分/等级/签到/徽章/皮肤
 ├── memory.py           # 间隔复习算法
 ├── store.py            # SQLite 持久化
 ├── curriculum.py       # 内置题库与学科
-├── selftest.py         # 自检（36 项）
+├── selftest.py         # 自检（53 项）
 ├── paths.py            # 统一路径（源码/exe 通吃，数据落 exe 旁）
 ├── desktop.py          # 桌面版入口：内置服务 + Edge 独立窗口
 ├── make_icon.py        # 生成软件图标
@@ -82,12 +88,17 @@ open-tutor/
 | Sia 的能力 | OpenTutor 实现 |
 |---|---|
 | 苏格拉底式解题对话 | `tutor.py` 系统提示 + 会话历史 |
-| 白板逐步揭示（board reveal） | `/api/board` + `parse_board` |
+| 四阶段教学（提示→演练→检查站→测验） | `sia.py` STAGE_PROMPT + `/api/stage/chat` |
+| 白板逐步揭示（board reveal） | `sia.board_timeline` + 前端打字机播放 |
 | tutor_memory 间隔复习 | `memory.py` SM-2 |
 | artifact_versions 产物版本 | `store.add_artifact` 版本号自增 |
-| test-prep 考试目录 | `curriculum.py` |
-| 桌宠 / 积分 / 按分钟计费 | 未复刻（开源版不需要计费与游戏化外壳） |
-| 实时语音课（ASR+TTS+三轨同步） | 未复刻（最难的一层，超出轻量开源版范围） |
+| test-prep 考试目录 / 按天计划 / 预测分 | `curriculum.py` + `sia.build_plan` |
+| 桌宠状态机 / 台词 / 皮肤 | `sia.PET_CUES` + `game.SKINS` + 纯 CSS 桌宠 |
+| 积分 / 连胜 / 徽章 / 每日任务（progress/sync） | `game.py` |
+| 按分钟计费（credits 租约） | 未复刻（开源版不计费） |
+| 实时语音课 ASR+TTS+音画字三轨同步 | 未复刻（依赖云端服务，超出轻量离线版范围）；本地用打字机板书替代 |
+
+> 说明：上游真实模型、prompt、TTS 音色、定价均为 Sia 服务端未公开内容，本项目**不猜测、不冒充**，只复刻有公开证据的产品形态与教学法。
 
 ## 扩展
 

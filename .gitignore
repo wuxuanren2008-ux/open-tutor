@@ -18,6 +18,14 @@ build/
 *.ico
 edge-profile/
 
+# 测试与临时产物
+_fresh_test/
+_old_test/
+data-e2e/
+data2/
+dom_check.txt
+*.png
+
 # 日志与系统
 *.log
 .DS_Store

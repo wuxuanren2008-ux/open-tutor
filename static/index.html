@@ -3,88 +3,221 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OpenTutor · 开源 AI 导师</title>
+<title>Sia · 你的 AI 学习伙伴</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <div class="app">
   <aside class="sidebar">
     <div class="brand">
-      <div class="logo">OT</div>
-      <div><h1>OpenTutor</h1><p>开源 AI 导学</p></div>
+      <div class="logo">S</div>
+      <div><h1>Sia</h1><p>你的 AI 学习伙伴</p></div>
     </div>
+
+    <div class="status-pill" id="statusPill">● 离线导学</div>
+
     <nav class="tabs">
-      <button class="tab active" data-tab="chat">💬 解题对话</button>
-      <button class="tab" data-tab="board">📋 白板步骤</button>
-      <button class="tab" data-tab="review">🧠 间隔复习</button>
-      <button class="tab" data-tab="artifacts">📚 学习产物</button>
-      <button class="tab" data-tab="exam">🎯 备考题库</button>
-      <button class="tab" data-tab="settings">⚙️ 模型设置</button>
+      <button class="tab active" data-tab="home"><span class="ic">🏠</span>首页</button>
+      <button class="tab" data-tab="chat"><span class="ic">💬</span>对话导师</button>
+      <button class="tab" data-tab="live"><span class="ic">📋</span>Live 课堂</button>
+      <button class="tab" data-tab="exam"><span class="ic">🎯</span>备考计划</button>
+      <button class="tab" data-tab="practice"><span class="ic">🧠</span>练习场</button>
+      <button class="tab" data-tab="growth"><span class="ic">🏆</span>我的成长</button>
+      <button class="tab" data-tab="settings"><span class="ic">⚙️</span>设置</button>
     </nav>
-    <div class="sessions">
-      <div class="sessions-head"><span>会话</span><button id="newSession" title="新建会话">＋</button></div>
-      <div id="sessionList"></div>
+
+    <!-- 桌宠 -->
+    <div class="pet-corner" id="petCorner" title="点我说话">
+      <div class="pet-bubble" id="petBubble">今天学点什么？我在旁边陪你 😊</div>
+      <div class="pet" id="pet">
+        <div class="pet-ears"><span></span><span></span></div>
+        <div class="pet-face">
+          <div class="pet-eye left"></div><div class="pet-eye right"></div>
+          <div class="pet-mouth"></div>
+        </div>
+        <div class="pet-body"></div>
+      </div>
     </div>
-    <div class="status" id="statusBar">● 就绪</div>
+    <div class="sidebar-foot">
+      <div class="level-line"><span>Lv.<b id="sideLevel">1</b></span><span id="sidePoints">0 分</span></div>
+      <div class="level-bar"><i id="sideLevelBar"></i></div>
+    </div>
   </aside>
 
   <main class="main">
-    <!-- 对话 -->
-    <section class="view active" id="view-chat">
+
+    <!-- 首页 -->
+    <section class="view active" id="view-home">
+      <header class="hero">
+        <div class="hero-text">
+          <div class="hi" id="greeting">你好呀 👋</div>
+          <h2>今天想学点什么？</h2>
+          <p class="sub">我不直接给答案，会一步一步带你自己想出来。</p>
+          <div class="hero-actions">
+            <button class="primary lg" data-goto="chat">开始对话 💬</button>
+            <button class="ghost lg" data-goto="live">上 Live 课堂 📋</button>
+          </div>
+        </div>
+        <div class="hero-pet">
+          <div class="big-pet" id="bigPet">
+            <div class="pet-ears"><span></span><span></span></div>
+            <div class="pet-face">
+              <div class="pet-eye left"></div><div class="pet-eye right"></div>
+              <div class="pet-mouth"></div>
+            </div>
+            <div class="pet-body"></div>
+          </div>
+          <div class="pet-name">Sia · 陪学伙伴</div>
+        </div>
+      </header>
+
+      <div class="dash-grid">
+        <div class="cardbox streak-box">
+          <div class="box-title">🔥 学习连续</div>
+          <div class="streak-num"><b id="homeStreak">0</b> 天</div>
+          <div class="sub">最长 <span id="homeLongest">0</span> 天</div>
+          <button class="primary sm" id="checkinBtn">今日签到 +10</button>
+        </div>
+        <div class="cardbox">
+          <div class="box-title">📅 今日任务</div>
+          <div id="homeToday" class="today-list"></div>
+        </div>
+        <div class="cardbox">
+          <div class="box-title">💡 我怎么帮你</div>
+          <ul class="how-list">
+            <li><b>提示</b>：只点出卡住的那一步</li>
+            <li><b>演练</b>：一步步推，配图解</li>
+            <li><b>检查站</b>：反过来考你一题</li>
+            <li><b>测验</b>：隔几天帮你巩固</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 对话导师（四阶段） -->
+    <section class="view" id="view-chat">
       <header class="view-head">
-        <div><h2>解题对话</h2><p class="sub">不直接给答案，一步步引导你自己想出来</p></div>
+        <div><h2>对话导师</h2><p class="sub">苏格拉底式引导，你自己想出来才算真懂</p></div>
         <select id="subjectSelect" class="subject"></select>
       </header>
-      <div class="chat" id="chatBox">
-        <div class="empty" id="chatEmpty">选一门学科，然后把你的问题发过来吧 👋</div>
-      </div>
-      <div class="composer">
-        <textarea id="questionInput" placeholder="输入你的问题，Ctrl+Enter 发送…" rows="2"></textarea>
-        <button id="sendBtn" class="primary">发送</button>
+
+      <div class="stage-bar" id="stageBar"></div>
+
+      <div class="chat-wrap">
+        <div class="chat" id="chatBox">
+          <div class="empty" id="chatEmpty">选一门学科，把问题发过来吧 👋<br><span class="sub">我会先给提示，不直接说答案</span></div>
+        </div>
+        <div class="composer">
+          <div class="composer-bar">
+            <span class="stage-now" id="stageNow">💡 提示阶段</span>
+            <span class="hint-mini" id="stageHint">只点出卡住的那一步，不给答案</span>
+          </div>
+          <div class="composer-row">
+            <textarea id="questionInput" placeholder="输入你的问题，Ctrl+Enter 发送…" rows="2"></textarea>
+            <button id="sendBtn" class="primary">发送</button>
+          </div>
+          <div class="stage-stepper">
+            <button data-stage="hint" class="chip active">💡 提示</button>
+            <button data-stage="walk" class="chip">✏️ 演练</button>
+            <button data-stage="check" class="chip">🛑 检查站</button>
+            <button data-stage="quiz" class="chip">🧪 测验</button>
+            <button id="advanceStage" class="chip next">下一阶段 →</button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- 白板 -->
-    <section class="view" id="view-board">
-      <header class="view-head"><div><h2>白板步骤</h2><p class="sub">把解答拆成可逐步揭示的板书</p></div></header>
-      <div class="board-wrap">
-        <label>题目</label>
-        <textarea id="boardQuestion" rows="2" placeholder="输入题目…"></textarea>
-        <label>参考解答（可粘贴，留空则用最近一次对话）</label>
-        <textarea id="boardAnswer" rows="4" placeholder="把解答粘贴到这里…"></textarea>
-        <button id="boardBtn" class="primary">生成分步板书</button>
-        <div class="board-out" id="boardOut"></div>
+    <!-- Live 课堂 -->
+    <section class="view" id="view-live">
+      <header class="view-head">
+        <div><h2>Live 课堂</h2><p class="sub">板书按句揭示，像老师在黑板上一步步写</p></div>
+        <div class="live-controls">
+          <button id="livePlay" class="ghost">▶ 播放</button>
+          <button id="livePause" class="ghost">⏸ 暂停</button>
+          <button id="liveReplay" class="ghost">↺ 重播</button>
+        </div>
+      </header>
+      <div class="live-grid">
+        <div class="board-panel">
+          <div class="board-head"><span class="dot"></span> 白板 <span id="boardProgress" class="board-prog"></span></div>
+          <div class="board-canvas" id="boardCanvas">
+            <div class="empty" id="boardEmpty">在下面输入一道题，我来生成分步板书 📋</div>
+          </div>
+        </div>
+        <div class="live-side">
+          <div class="cardbox">
+            <div class="box-title">📝 这一讲</div>
+            <label>题目</label>
+            <textarea id="liveQuestion" rows="2" placeholder="例如：求 f(x)=x³-3x 的极值"></textarea>
+            <label>参考解答（可选，留空用最近对话）</label>
+            <textarea id="liveAnswer" rows="3" placeholder="可粘贴解答；留空则由导师生成"></textarea>
+            <button id="liveGen" class="primary">生成板书</button>
+          </div>
+          <div class="cardbox pet-says">
+            <div class="box-title">Sia 讲解中</div>
+            <p id="liveNarration">点「生成板书」开始，我会边写边讲。</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- 复习 -->
-    <section class="view" id="view-review">
-      <header class="view-head"><div><h2>间隔复习</h2><p class="sub">按 1→3→7→16 天节奏巩固,答错自动回炉</p></div>
-        <button id="loadCards" class="ghost">加载待复习</button></header>
-      <div id="cardList" class="cards"></div>
+    <!-- 备考计划 -->
+    <section class="view" id="view-exam">
+      <header class="view-head">
+        <div><h2>备考计划</h2><p class="sub">选考试 → 定目标 → 每日计划 → 预测分</p></div>
+        <select id="examSelect" class="subject"></select>
+      </header>
+      <div class="plan-grid">
+        <div class="cardbox">
+          <div class="box-title">🎯 设置目标</div>
+          <label>目标分数</label>
+          <input id="planTarget" placeholder="例如 1400 / 5 / A">
+          <label>薄弱知识点（可选，用顿号隔开）</label>
+          <textarea id="planWeak" rows="2" placeholder="例如：二次函数、概率、定语从句"></textarea>
+          <label>计划天数</label>
+          <select id="planDays"><option>7</option><option>14</option><option>30</option></select>
+          <button id="planGen" class="primary">生成计划</button>
+        </div>
+        <div class="cardbox plan-out">
+          <div class="box-title">🗓️ 你的计划</div>
+          <div id="planResult" class="empty">选好考试和目标，点「生成计划」</div>
+        </div>
+      </div>
+      <div class="bank-panel">
+        <div class="box-title">📚 题库示例</div>
+        <div id="questionBank" class="cards"></div>
+      </div>
     </section>
 
-    <!-- 产物 -->
-    <section class="view" id="view-artifacts">
-      <header class="view-head"><div><h2>学习产物</h2><p class="sub">把对话整理成笔记、解题过程、抽认卡</p></div></header>
-      <div class="artifact-actions">
-        <button data-kind="notes" class="ghost">📝 生成笔记</button>
+    <!-- 练习场 -->
+    <section class="view" id="view-practice">
+      <header class="view-head">
+        <div><h2>练习场</h2><p class="sub">抽认卡按 1→3→7→16 天复习，答错自动回炉</p></div>
+        <button id="loadCards" class="ghost">加载待复习</button>
+      </header>
+      <div class="practice-actions">
+        <button data-kind="notes" class="ghost">📝 把对话整理成笔记</button>
         <button data-kind="solution" class="ghost">✅ 生成解题过程</button>
         <button data-kind="flashcards" class="ghost">🃏 生成抽认卡</button>
       </div>
+      <div id="cardList" class="cards"></div>
       <div id="artifactList" class="artifact-list"></div>
     </section>
 
-    <!-- 题库 -->
-    <section class="view" id="view-exam">
-      <header class="view-head"><div><h2>备考题库</h2><p class="sub">SAT / AP / 通用学科示例题（数据可扩展）</p></div>
-        <select id="examSelect" class="subject"></select></header>
-      <div id="questionBank" class="cards"></div>
+    <!-- 成长 -->
+    <section class="view" id="view-growth">
+      <header class="view-head"><div><h2>我的成长</h2><p class="sub">积分、徽章、桌宠皮肤都记在本机</p></div></header>
+      <div class="growth-top">
+        <div class="cardbox big-stat"><div class="box-title">⭐ 积分</div><div class="big-num" id="gPoints">0</div><div class="sub">Lv.<b id="gLevel">1</b> · 再得 <span id="gNext">120</span> 分升级</div></div>
+        <div class="cardbox big-stat"><div class="box-title">🔥 连续学习</div><div class="big-num" id="gStreak">0</div><div class="sub">最长 <span id="gLongest">0</span> 天</div></div>
+      </div>
+      <div class="cardbox"><div class="box-title">🏅 徽章</div><div id="badgeList" class="badge-grid"></div></div>
+      <div class="cardbox"><div class="box-title">🎨 桌宠皮肤</div><div id="skinList" class="skin-grid"></div></div>
     </section>
 
     <!-- 设置 -->
     <section class="view" id="view-settings">
-      <header class="view-head"><div><h2>模型设置</h2><p class="sub">接你自己的 API，或用本地模型；密钥只存本机</p></div></header>
+      <header class="view-head"><div><h2>设置</h2><p class="sub">接你自己的 API，或用本地模型；密钥只存本机</p></div></header>
       <div class="settings">
         <label>模型来源</label>
         <select id="providerSelect">
@@ -113,6 +246,7 @@
         </div>
       </div>
     </section>
+
   </main>
 </div>
 <script src="/static/app.js"></script>
