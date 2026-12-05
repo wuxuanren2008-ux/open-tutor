@@ -9,11 +9,9 @@ if errorlevel 1 goto:nopy
 python make_icon.py
 if errorlevel 1 goto:fail
 
-pyinstaller --noconfirm --clean --onefile --windowed ^
-  --name OpenTutor ^
-  --icon app.ico ^
-  --add-data "static;static" ^
-  desktop.py
+rem 必须用 OpenTutor.spec 打包：它明确声明了 datas/hiddenimports/windowed 等配置。
+rem 直接用命令行 --add-data 打包出的 exe 在本机出现无法启动的问题，勿改回命令行方式。
+pyinstaller --noconfirm --clean OpenTutor.spec
 if errorlevel 1 goto:fail
 
 echo.

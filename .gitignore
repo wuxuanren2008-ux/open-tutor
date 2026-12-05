@@ -13,10 +13,12 @@ venv/
 # 打包产物（体积大、可由 build.bat 重新生成）
 dist/
 build/
-*.spec
 *.exe
 *.ico
 edge-profile/
+
+# OpenTutor.spec 是打包必需文件，必须跟踪（build.bat 依赖它）
+# 其它 spec 仍然忽略
 
 # 测试与临时产物
 _fresh_test/
