@@ -8,10 +8,12 @@ from urllib.parse import urlparse, parse_qs
 
 import config
 import curriculum
+import documents
 import game
 import memory
 import model_provider
 import paths
+import quota
 import sia
 import store
 import tutor
@@ -69,10 +71,31 @@ class Handler(BaseHTTPRequestHandler):
                     "streak": int(store.get_progress("streak", "0")),
                 },
                 "game": game.state(),
+                "quota": quota.state(),
                 "stages": sia.stage_meta(),
             })
         if path == "/api/game":
             return ok(self, game.state())
+        if path == "/api/quota":
+            return ok(self, quota.state())
+        if path == "/api/academy":
+            # 科目 → 课程树，附每门课的文稿数与最近文稿
+            subjects = {}
+            for c in store.list_courses():
+                key = c["subject"] or "未分科"
+                docs = store.list_documents(c["id"])
+                subjects.setdefault(key, []).append({
+                    "id": c["id"], "title": c["title"], "session_id": c["session_id"],
+                    "created_at": c["created_at"], "doc_count": len(docs),
+                    "docs": [{"id": d["id"], "filename": d["filename"], "chars": d["chars"]} for d in docs]})
+            return ok(self, {"subjects": [{"name": k, "courses": v} for k, v in subjects.items()]})
+        if path == "/api/course":
+            cid = q.get("id", [""])[0]
+            course = store.get_course(cid)
+            if not course:
+                return ok(self, {"error": "课程不存在"}, 404)
+            return ok(self, {"course": course, "documents": store.list_documents(cid),
+                             "messages": store.get_messages(course["session_id"]) if course["session_id"] else []})
         if path == "/api/pet":
             cue = q.get("cue", ["idle"])[0]
             seed = int(q.get("seed", ["0"])[0] or 0)
@@ -170,6 +193,83 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/streak":
             v = store.bump_counter("streak", 1)
             return ok(self, {"streak": v})
+
+        # ---- 科目 / 课程 / 文稿 ----
+        if path == "/api/course/new":
+            import uuid as _uuid
+            cid = "c-" + _uuid.uuid4().hex[:10]
+            subject = b.get("subject", "").strip() or "未分科"
+            title = b.get("title", "").strip() or "新课程"
+            store.create_course(cid, subject, title)
+            return ok(self, {"id": cid, "subject": subject, "title": title})
+
+        if path == "/api/course/delete":
+            store.delete_course(b.get("id", ""))
+            return ok(self, {"ok": True})
+
+        if path == "/api/document/upload":
+            cid = b.get("course_id", "")
+            name = b.get("filename", "")
+            if not store.get_course(cid):
+                return ok(self, {"error": "课程不存在"}, 404)
+            text, note = documents.parse_upload(name, b.get("content_b64", ""))
+            if not text:
+                return ok(self, {"error": note or "解析失败"}, 400)
+            doc_id = store.add_document(cid, name, text, len(text))
+            return ok(self, {"id": doc_id, "chars": len(text), "note": note})
+
+        if path == "/api/document/delete":
+            doc_id = int(b.get("id", 0))
+            with store._conn() as c:
+                c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+            return ok(self, {"ok": True})
+
+        # ---- 本地订阅额度 ----
+        if path == "/api/quota/config":
+            return ok(self, quota.configure(
+                name=b.get("name"), total=b.get("total"), unit=b.get("unit"), note=b.get("note")))
+        if path == "/api/quota/reset":
+            return ok(self, quota.reset_used())
+
+        # ---- 课程导学：注入该课文稿 + 按额度扣减 ----
+        if path == "/api/course/chat":
+            cid = b.get("course_id", "")
+            course = store.get_course(cid)
+            if not course:
+                return ok(self, {"error": "课程不存在"}, 404)
+            question = b.get("question", "").strip()
+            if not question:
+                return ok(self, {"error": "缺少问题"}, 400)
+            p = provider()
+            if not quota.can_use(1 if getattr(p, "unit", "token") == "call" else 1):
+                return ok(self, {"error": "本地订阅额度已用完，请到设置里充值或重置", "quota": quota.state()}, 402)
+            sid = course["session_id"]
+            if not sid:
+                import uuid as _uuid
+                sid = "cs-" + _uuid.uuid4().hex[:10]
+                store.update_course_session(cid, sid)
+            hist = store.get_messages(sid)
+            subject = course["subject"]
+            ctx = store.get_course_documents_text(cid)
+            msgs = [{"role": "system", "content": sia.stage_system(b.get("stage", "hint"))}]
+            if subject:
+                msgs.append({"role": "system", "content": "当前课程：%s（%s）" % (course["title"], subject)})
+            if ctx:
+                msgs.append({"role": "system", "content":
+                    "以下是本课讲义，回答时优先依据它；讲义没覆盖的再结合常识，并说明是补充：\n" + ctx})
+            for item in hist:
+                if item.get("role") in ("user", "assistant"):
+                    msgs.append({"role": item["role"], "content": item.get("content", "")})
+            msgs.append({"role": "user", "content": question})
+            reply = p.chat(msgs)
+            charged, charge_amount, qstate = quota.charge_for_provider(p, getattr(p, "last_usage", None))
+            store.add_message(sid, "user", question)
+            store.add_message(sid, "assistant", reply)
+            store.bump_counter("messages", 2)
+            store.bump_counter("questions", 1)
+            game.award("ask")
+            return ok(self, {"reply": reply, "quota": qstate, "charged": charged,
+                             "games": game.state()})
 
         # ---- Sia 形态端点 ----
         if path == "/api/stage/chat":

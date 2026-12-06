@@ -151,6 +151,57 @@ def main():
           or "first_step" in game.state()["badges"])
     check("今日任务存在", len(game.state()["today"]) >= 2)
 
+    section("10. 文稿解析")
+    import documents, base64
+    txt = base64.b64encode("第一讲 函数极限\n极限的定义".encode("utf-8")).decode()
+    t, note = documents.parse_upload("讲义.txt", txt)
+    check("txt 解析", "函数极限" in t and len(note) > 0)
+    html_b64 = base64.b64encode("<html><body><h1>微积分</h1><p>导数入门</p><script>x=1</script></body></html>".encode()).decode()
+    ht, _ = documents.parse_upload("a.html", html_b64)
+    check("html 去标签", "微积分" in ht and "x=1" not in ht)
+    gbk_b64 = base64.b64encode("中文内容".encode("gbk")).decode()
+    gt, _ = documents.parse_upload("a.txt", gbk_b64)
+    check("GBK 解码兜底", "中文内容" in gt)
+    _, bad = documents.parse_upload("空.txt", "")
+    check("空文件提示", "空" in bad)
+
+    section("11. 额度账本")
+    import quota
+    quota.configure(name="测试套餐", total=100, unit="token")
+    q = quota.state()
+    check("额度配置", q["name"] == "测试套餐" and q["total"] == 100 and not q["unlimited"])
+    ok1, q1 = quota.add_used(60)
+    check("扣减额度", ok1 and q1["used"] == 60 and q1["remaining"] == 40)
+    ok2, q2 = quota.add_used(50)
+    check("超额拒绝", ok2 is False and q2["used"] == 60)
+    q3 = quota.reset_used()
+    check("重置已用", q3["used"] == 0 and q3["remaining"] == 100)
+    quota.configure(total=0)
+    check("不限额度", quota.state()["unlimited"] is True and quota.can_use(99999) is True)
+    # provider 分类：离线/本地不扣，API 按 token 扣
+    class FakeOffline: kind = "offline"; unit = "call"
+    allowed, amt, _ = quota.charge_for_provider(FakeOffline())
+    check("离线不扣费", allowed is True and amt == 0)
+    quota.configure(total=1000, unit="token")
+    class FakeAPI: kind = "openai"; unit = "token"
+    allowed, amt, qs = quota.charge_for_provider(FakeAPI(), {"total_tokens": 30})
+    check("API按token扣", allowed is True and amt == 30 and qs["used"] == 30)
+    quota.configure(total=0)
+
+    section("12. 课程与文稿存储")
+    store.init()
+    course_id = "c-selftest"
+    store.create_course(course_id, "MATH", "测试课程", "cs-test")
+    check("建课程", store.get_course(course_id)["title"] == "测试课程")
+    did = store.add_document(course_id, "讲义.txt", "极限的定义与性质", 12)
+    check("存文稿", store.get_document(did)["filename"] == "讲义.txt")
+    check("列文稿", len(store.list_documents(course_id)) == 1)
+    ctx = store.get_course_documents_text(course_id)
+    check("文稿拼上下文", "极限" in ctx and "讲义.txt" in ctx)
+    check("按科目筛课程", any(c["id"] == course_id for c in store.list_courses("MATH")))
+    store.delete_course(course_id)
+    check("删课程连带文稿", store.get_course(course_id) is None and len(store.list_documents(course_id)) == 0)
+
     print("\n" + "=" * 40)
     print("结果: %d 通过 / %d 失败" % (passed, failed))
     return 0 if failed == 0 else 1

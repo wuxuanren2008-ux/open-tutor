@@ -28,12 +28,16 @@ def _safe_error(err):
 
 
 class OpenAICompatibleProvider:
+    kind = "openai"
+    unit = "token"
+
     def __init__(self, base_url, api_key, model, temperature=0.7, timeout=60):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key or ""
         self.model = model
         self.temperature = temperature
         self.timeout = timeout
+        self.last_usage = None
 
     def chat(self, messages, **kwargs):
         url = self.base_url + "/chat/completions"
@@ -48,6 +52,7 @@ class OpenAICompatibleProvider:
             headers["Authorization"] = "Bearer " + self.api_key
         try:
             resp = _post_json(url, payload, headers, self.timeout)
+            self.last_usage = resp.get("usage")
             return resp["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as e:
             return "[调用失败] HTTP %s，请检查 base_url / 模型名 / 密钥。" % e.code
@@ -56,6 +61,10 @@ class OpenAICompatibleProvider:
 
 
 class OllamaProvider:
+    kind = "ollama"
+    unit = "call"
+    last_usage = None
+
     def __init__(self, base_url, model, temperature=0.7, timeout=120):
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -88,6 +97,9 @@ def _last_user(messages):
 
 class OfflineProvider:
     """无网络、无密钥时的规则引擎。导学/笔记/抽认卡/板书全部可用，保证软件始终能演示完整流程。"""
+    kind = "offline"
+    unit = "call"
+    last_usage = None
 
     def chat(self, messages, **kwargs):
         sys_text = " ".join(m.get("content", "") for m in messages if m.get("role") == "system")
@@ -120,18 +132,27 @@ class OfflineProvider:
         if not q:
             return "同学你好，把你的问题发给我，我会一步步带你理清。"
         subject = ""
+        doc_hint = ""
         for m in messages:
-            if m.get("role") == "system" and "学科" in m.get("content", ""):
-                subject = "（%s）" % m.get("content", "").split("学科")[-1].strip()[:20]
+            if m.get("role") != "system":
+                continue
+            c = m.get("content", "")
+            if "学科" in c:
+                subject = "（%s）" % c.split("学科")[-1].strip()[:20]
+            if "以下是本课讲义" in c:
+                # 离线模式无法真正理解讲义，但明确告知已读到，避免用户以为没上传
+                body = c.split("：\n", 1)[-1].strip()
+                first = next((ln.strip() for ln in body.splitlines() if ln.strip()), "")
+                doc_hint = "\n\n📄 已读到本课讲义：%s…（离线模式只做引导；接上 API 后我会结合全文讲解）" % first[:40]
         return (
-            "我先不直接给答案，咱们一起把它拆开。%s\n\n"
+            "我先不直接给答案，咱们一起把它拆开。%s%s\n\n"
             "1. 你问的是「%s」——先说说你自己目前的理解是什么？\n"
             "2. 题目给了哪些已知条件？要求的是什么？分别列出来。\n"
             "3. 想一想哪条定义、公式或定理和它有关，哪怕是猜测也写出来。\n"
             "4. 试着把问题换一种说法讲给我听，很多时候讲着讲着思路就来了。\n\n"
             "你现在先回答第 1 步，我再带你往下走。\n\n"
             "（当前为离线导学模式。在「设置」里接上 API 或本地 Ollama，就能得到真正的 AI 解答。）"
-            % (subject, q[:60])
+            % (subject, doc_hint, q[:60])
         )
 
 

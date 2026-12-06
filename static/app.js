@@ -1,7 +1,8 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
-let state = { sid: null, subject: "", provider: "offline", stage: "hint", game: null };
+let state = { sid: null, subject: "", provider: "offline", stage: "hint", game: null,
+              courseId: null, courseStage: "hint" };
 
 async function api(path, opts = {}) {
   const r = await fetch(path, opts);
@@ -62,8 +63,12 @@ async function init() {
   $("#examSelect").innerHTML = meta.exams.map((e) => `<option value="${e.code}">${e.name} (${e.score})</option>`).join("");
 
   renderStages(meta.stages || []);
+  renderCourseStages(meta.stages || []);
   fillSettings(meta.config);
+  fillQuota(meta.quota);
+  renderQuota(meta.quota);
   renderGame(meta.game);
+  loadCourseCenter();
   loadBank();
   petCue("idle", 0);
   startPetIdle();
@@ -75,9 +80,11 @@ async function goto(tab) {
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
   $$(".view").forEach((v) => v.classList.remove("active"));
   $("#view-" + tab).classList.add("active");
+  if (tab === "home") loadCourseCenter();
   if (tab === "growth") { const g = await api("/api/game"); renderGame(g); applySkin(g); }
   if (tab === "practice") { loadCards(); loadArtifacts(); }
   if (tab === "exam") loadBank();
+  if (tab === "settings") renderQuota((await api("/api/quota")));
 }
 $$(".tab").forEach((tab) => tab.addEventListener("click", () => goto(tab.dataset.tab)));
 $$("[data-goto]").forEach((b) => b.addEventListener("click", () => goto(b.dataset.goto)));
@@ -338,6 +345,187 @@ $("#saveConfig").addEventListener("click", async () => {
   status("就绪 · " + providerName(state.provider));
   fillSettings(r.config);
   if (r.ok) petCue("done", 0);
+});
+
+// ---------- 本地订阅额度 ----------
+function renderQuota(q) {
+  if (!q) return;
+  const num = q.unlimited ? "不限" : `${q.remaining} / ${q.total} ${q.unit_label}`;
+  $("#qmName").textContent = q.name || "我的套餐";
+  $("#qmNum").textContent = num;
+  $("#qmBar").style.width = (q.unlimited ? 8 : q.percent) + "%";
+  $("#qmBar").style.background = (!q.unlimited && q.percent >= 90) ? "#ff6b7a" : "";
+  if ($("#quotaDetail")) {
+    $("#quotaDetail").innerHTML = `<b>${q.name || "我的套餐"}</b> · ${q.unlimited ? "不限额度" : `已用 ${q.used} / ${q.total} ${q.unit_label}，剩余 ${q.remaining} ${q.unit_label}`}<br>
+      <span class="sub">${q.note ? "备注：" + q.note + "<br>" : ""}最近扣费：${q.last_charge || "—"}</span>`;
+  }
+}
+function fillQuota(q) {
+  if (!q) return;
+  $("#quotaName").value = q.name || "";
+  $("#quotaTotal").value = q.total || 0;
+  $("#quotaUnit").value = q.unit || "token";
+  $("#quotaNote").value = q.note || "";
+}
+$("#saveQuota").addEventListener("click", async () => {
+  const patch = { name: $("#quotaName").value.trim(), total: $("#quotaTotal").value,
+    unit: $("#quotaUnit").value, note: $("#quotaNote").value.trim() };
+  // note 字段这里当作套餐备注；最近扣费由后端另存，不覆盖
+  const q = await post("/api/quota/config", patch);
+  renderQuota(q); toast("额度设置已保存"); petCue("done", 0);
+});
+$("#resetQuota").addEventListener("click", async () => {
+  const q = await post("/api/quota/reset", {});
+  renderQuota(q); toast("已把已用额度清零");
+});
+
+// ---------- 课程中心 ----------
+async function loadCourseCenter() {
+  const data = await api("/api/academy");
+  const box = $("#courseCenter");
+  const groups = data.subjects || [];
+  if (!groups.length) {
+    box.innerHTML = `<div class="course-empty">还没有课程。<br>点右上角「＋ 新建课程」，比如「高等数学」「会计学原理」，再上传讲义就能开始导学。</div>`;
+    return;
+  }
+  box.innerHTML = groups.map((g) => {
+    const initial = (g.name || "课").slice(0, 1);
+    const cards = g.courses.map((c) =>
+      `<div class="course-card" data-cid="${c.id}">
+         <div class="cc-top"><span class="cc-icon">📘</span><span class="cc-del" data-del="${c.id}">✕</span></div>
+         <h4>${c.title}</h4>
+         <div class="cc-meta">${c.created_at ? c.created_at.slice(0, 10) : ""}</div>
+         <div class="cc-docs">📄 ${c.doc_count} 篇讲义</div>
+       </div>`).join("");
+    return `<div class="subject-block">
+      <div class="subject-title"><span class="subj-icon">${initial}</span>${g.name}</div>
+      <div class="course-grid">${cards}</div></div>`;
+  }).join("");
+  $$(".course-card").forEach((el) => el.addEventListener("click", (e) => {
+    if (e.target.dataset.del) { e.stopPropagation(); return; }
+    openCourse(el.dataset.cid);
+  }));
+  $$(".cc-del").forEach((el) => el.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (confirm("删除这门课及其讲义？")) {
+      await post("/api/course/delete", { id: el.dataset.del });
+      toast("已删除"); loadCourseCenter();
+    }
+  }));
+}
+
+$("#newCourseBtn").addEventListener("click", async () => {
+  const meta = await api("/api/meta");
+  const subjOpts = meta.subjects.map((s) => `<option value="${s}">${s}</option>`).join("");
+  const wrap = document.createElement("div");
+  wrap.className = "cardbox";
+  wrap.style.marginBottom = "12px";
+  wrap.innerHTML = `<div class="new-course-form">
+    <input id="ncSubject" list="subjList" placeholder="科目（可输入新的）" style="flex:1">
+    <datalist id="subjList">${subjOpts}</datalist>
+    <input id="ncTitle" placeholder="课程名，如 第1章 函数极限" style="flex:1.4">
+    <button class="primary" id="ncOk">创建</button>
+    <button class="ghost" id="ncCancel">取消</button></div>`;
+  $("#courseCenter").prepend(wrap);
+  $("#ncCancel").addEventListener("click", () => wrap.remove());
+  $("#ncOk").addEventListener("click", async () => {
+    const subject = $("#ncSubject").value.trim();
+    const title = $("#ncTitle").value.trim();
+    if (!title) { toast("请填课程名"); return; }
+    const r = await post("/api/course/new", { subject, title });
+    wrap.remove(); toast("课程已创建"); openCourse(r.id);
+  });
+  $("#ncSubject").focus();
+});
+
+async function openCourse(cid) {
+  const data = await api("/api/course?id=" + encodeURIComponent(cid));
+  if (data.error) { toast(data.error); return; }
+  state.courseId = cid;
+  $("#courseTitle").textContent = data.course.title;
+  $("#courseSub").textContent = data.course.subject + " · 上传的讲义会作为这节课的课本";
+  renderDocList(data.documents || []);
+  const box = $("#courseChat"); box.innerHTML = "";
+  (data.messages || []).forEach((m) => {
+    const d = document.createElement("div");
+    d.className = "msg " + m.role; d.innerHTML = md(m.content); box.appendChild(d);
+  });
+  if (!(data.messages || []).length) $("#courseChatEmpty")?.remove();
+  box.scrollTop = box.scrollHeight;
+  state.courseStage = "hint";
+  syncCourseStage();
+  await goto("course");
+}
+
+function renderDocList(docs) {
+  $("#docList").innerHTML = docs.length ? docs.map((d) =>
+    `<div class="doc-item"><span class="dn">📄 ${d.filename}</span>
+       <span class="dm">${d.chars}字</span><span class="dx" data-del="${d.id}">✕</span></div>`).join("")
+    : `<div class="sub">还没上传讲义。点下面按钮上传。</div>`;
+  $$(".doc-item .dx").forEach((el) => el.addEventListener("click", async () => {
+    await post("/api/document/delete", { id: Number(el.dataset.del) });
+    renderDocList(await (await api("/api/course?id=" + state.courseId)).documents);
+    toast("已删除讲义");
+  }));
+}
+
+$("#docUpload").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  status("解析文稿…");
+  const b64 = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.readAsDataURL(file);
+  });
+  const r = await post("/api/document/upload", { course_id: state.courseId, filename: file.name, content_b64: b64 });
+  e.target.value = "";
+  if (r.error) { toast(r.error); status("就绪"); return; }
+  renderDocList(await (await api("/api/course?id=" + state.courseId)).documents);
+  toast("已上传：" + (r.note || file.name)); petCue("board", 0); status("就绪");
+});
+
+function renderCourseStages(stages) {
+  $("#courseStageBar").innerHTML = stages.map((s) =>
+    `<div class="stage-item ${s.id === state.courseStage ? "active" : ""}" data-stage="${s.id}">
+       <span class="si">${s.icon}</span><div><b>${s.name}</b><small>${s.desc}</small></div></div>`).join("");
+  $$("#courseStageBar .stage-item").forEach((el) => el.addEventListener("click", () => setCourseStage(el.dataset.stage)));
+}
+function setCourseStage(stage) {
+  state.courseStage = stage;
+  $$("#courseStageBar .stage-item").forEach((el) => el.classList.toggle("active", el.dataset.stage === stage));
+  $$("#courseStepper .chip[data-stage]").forEach((el) => el.classList.toggle("active", el.dataset.stage === stage));
+  const info = { hint: "💡 提示阶段", walk: "✏️ 演练阶段", check: "🛑 检查站", quiz: "🧪 测验阶段" };
+  $("#courseStageNow").textContent = info[stage] || info.hint;
+  petCue(stage, 0);
+}
+function syncCourseStage() { setCourseStage(state.courseStage); }
+$$("#courseStepper .chip[data-stage]").forEach((el) => el.addEventListener("click", () => setCourseStage(el.dataset.stage)));
+
+async function sendCourse() {
+  const input = $("#courseInput");
+  const q = input.value.trim();
+  if (!q || !state.courseId) return;
+  const box = $("#courseChat"); $("#courseChatEmpty")?.remove();
+  const u = document.createElement("div"); u.className = "msg user"; u.textContent = q; box.appendChild(u);
+  const wait = document.createElement("div"); wait.className = "msg assistant"; wait.textContent = "结合讲义思考中…"; box.appendChild(wait);
+  box.scrollTop = box.scrollHeight; input.value = ""; status("正在生成…");
+  const r = await post("/api/course/chat", { course_id: state.courseId, question: q, stage: state.courseStage });
+  if (r.error) { wait.textContent = "⚠️ " + r.error; if (r.quota) renderQuota(r.quota); status("就绪"); return; }
+  wait.innerHTML = `<span class="stage-tag">${state.courseStage}</span>` + md(r.reply);
+  box.scrollTop = box.scrollHeight;
+  if (r.quota) renderQuota(r.quota);
+  $("#courseQuotaNote").textContent = r.charged ? "已扣本地额度" : "本次不扣费";
+  petCue(state.courseStage === "hint" ? "done" : state.courseStage, q.length);
+  status("就绪 · " + providerName(state.provider));
+}
+$("#courseSend").addEventListener("click", sendCourse);
+$("#courseInput").addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "Enter") sendCourse(); });
+$("#courseBack").addEventListener("click", () => goto("home"));
+$("#courseDelete").addEventListener("click", async () => {
+  if (!state.courseId || !confirm("删除这门课及其讲义？")) return;
+  await post("/api/course/delete", { id: state.courseId });
+  toast("已删除"); state.courseId = null; goto("home");
 });
 
 init();

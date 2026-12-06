@@ -32,6 +32,12 @@ def init():
             due_at TEXT, created_at TEXT);
         CREATE TABLE IF NOT EXISTS progress (
             key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE IF NOT EXISTS courses (
+            id TEXT PRIMARY KEY, subject TEXT, title TEXT,
+            session_id TEXT, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, course_id TEXT,
+            filename TEXT, content TEXT, size INTEGER, created_at TEXT);
         """)
 
 
@@ -133,3 +139,76 @@ def bump_counter(key, amount=1):
     cur = int(get_progress(key, "0") or 0) + amount
     set_progress(key, cur)
     return cur
+
+
+# ---- courses（科目下的课程）----
+def create_course(cid, subject, title, session_id=""):
+    with _conn() as c:
+        c.execute("INSERT INTO courses(id,subject,title,session_id,created_at) VALUES (?,?,?,?,?)",
+                  (cid, subject, title, session_id, _now()))
+    return cid
+
+
+def list_courses(subject=None):
+    with _conn() as c:
+        if subject:
+            rows = c.execute("SELECT * FROM courses WHERE subject=? ORDER BY created_at DESC", (subject,))
+        else:
+            rows = c.execute("SELECT * FROM courses ORDER BY created_at DESC")
+        return [dict(r) for r in rows]
+
+
+def get_course(cid):
+    with _conn() as c:
+        row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
+        return dict(row) if row else None
+
+
+def update_course_session(cid, session_id):
+    with _conn() as c:
+        c.execute("UPDATE courses SET session_id=? WHERE id=?", (session_id, cid))
+
+
+def delete_course(cid):
+    with _conn() as c:
+        c.execute("DELETE FROM documents WHERE course_id=?", (cid,))
+        c.execute("DELETE FROM courses WHERE id=?", (cid,))
+
+
+# ---- documents（课程文稿）----
+def add_document(course_id, filename, content, size=0):
+    with _conn() as c:
+        cur = c.execute(
+            "INSERT INTO documents(course_id,filename,content,size,created_at) VALUES (?,?,?,?,?)",
+            (course_id, filename, content, size, _now()))
+        return cur.lastrowid
+
+
+def list_documents(course_id):
+    with _conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT id,filename,size,created_at,length(content) AS chars FROM documents "
+            "WHERE course_id=? ORDER BY id", (course_id,))]
+
+
+def get_document(doc_id):
+    with _conn() as c:
+        row = c.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def get_course_documents_text(course_id, limit=24000):
+    """把一门课的所有文稿拼成上下文，供导学时注入；按总量截断，避免超出模型上下文。"""
+    with _conn() as c:
+        rows = c.execute("SELECT filename,content FROM documents WHERE course_id=? ORDER BY id",
+                         (course_id,)).fetchall()
+    parts, used = [], 0
+    for r in rows:
+        seg = "【文稿：%s】\n%s" % (r["filename"], r["content"] or "")
+        if used + len(seg) > limit:
+            seg = seg[:max(0, limit - used)]
+            parts.append(seg)
+            break
+        parts.append(seg)
+        used += len(seg)
+    return "\n\n".join(parts)

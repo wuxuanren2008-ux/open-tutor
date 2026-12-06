@@ -15,6 +15,10 @@
     </div>
 
     <div class="status-pill" id="statusPill">● 离线导学</div>
+    <div class="quota-mini" id="quotaMini" title="本地订阅额度">
+      <div class="qm-line"><span id="qmName">我的套餐</span><span id="qmNum">不限</span></div>
+      <div class="level-bar"><i id="qmBar"></i></div>
+    </div>
 
     <nav class="tabs">
       <button class="tab active" data-tab="home"><span class="ic">🏠</span>首页</button>
@@ -46,32 +50,22 @@
 
   <main class="main">
 
-    <!-- 首页 -->
+    <!-- 首页：课程中心 -->
     <section class="view active" id="view-home">
-      <header class="hero">
+      <header class="hero compact">
         <div class="hero-text">
           <div class="hi" id="greeting">你好呀 👋</div>
-          <h2>今天想学点什么？</h2>
-          <p class="sub">我不直接给答案，会一步一步带你自己想出来。</p>
-          <div class="hero-actions">
-            <button class="primary lg" data-goto="chat">开始对话 💬</button>
-            <button class="ghost lg" data-goto="live">上 Live 课堂 📋</button>
-          </div>
+          <h2>我的课程</h2>
+          <p class="sub">上传讲义，按科目分课，每节课我陪你一步步学。今天想学哪节？</p>
         </div>
-        <div class="hero-pet">
-          <div class="big-pet" id="bigPet">
-            <div class="pet-ears"><span></span><span></span></div>
-            <div class="pet-face">
-              <div class="pet-eye left"></div><div class="pet-eye right"></div>
-              <div class="pet-mouth"></div>
-            </div>
-            <div class="pet-body"></div>
-          </div>
-          <div class="pet-name">Sia · 陪学伙伴</div>
+        <div class="hero-actions">
+          <button class="primary lg" id="newCourseBtn">＋ 新建课程</button>
         </div>
       </header>
 
-      <div class="dash-grid">
+      <div id="courseCenter" class="course-center"></div>
+
+      <div class="dash-grid small">
         <div class="cardbox streak-box">
           <div class="box-title">🔥 学习连续</div>
           <div class="streak-num"><b id="homeStreak">0</b> 天</div>
@@ -82,14 +76,52 @@
           <div class="box-title">📅 今日任务</div>
           <div id="homeToday" class="today-list"></div>
         </div>
-        <div class="cardbox">
-          <div class="box-title">💡 我怎么帮你</div>
-          <ul class="how-list">
-            <li><b>提示</b>：只点出卡住的那一步</li>
-            <li><b>演练</b>：一步步推，配图解</li>
-            <li><b>检查站</b>：反过来考你一题</li>
-            <li><b>测验</b>：隔几天帮你巩固</li>
-          </ul>
+      </div>
+    </section>
+
+    <!-- 课程导学（点击课程进入） -->
+    <section class="view" id="view-course">
+      <header class="view-head">
+        <div>
+          <button class="ghost back-btn" id="courseBack">← 返回课程</button>
+          <h2 id="courseTitle">课程导学</h2>
+          <p class="sub" id="courseSub">上传的讲义会作为这节课的课本</p>
+        </div>
+        <button class="ghost" id="courseDelete">删除课程</button>
+      </header>
+
+      <div class="course-layout">
+        <aside class="doc-panel">
+          <div class="box-title">📄 本课讲义</div>
+          <div id="docList" class="doc-list"></div>
+          <label class="upload-btn">
+            ＋ 上传文稿
+            <input type="file" id="docUpload" accept=".txt,.md,.json,.csv,.html,.htm,.xml,.docx,.pdf,.py,.js,.log" hidden>
+          </label>
+          <p class="hint">支持 txt / md / Word / PDF / 网页。Word、PDF 需对应解析库；最简单是复制文字存成 .txt。</p>
+        </aside>
+
+        <div class="course-chat-wrap">
+          <div class="stage-bar compact" id="courseStageBar"></div>
+          <div class="chat" id="courseChat">
+            <div class="empty" id="courseChatEmpty">问这节课的问题吧，我会结合上面的讲义一步步引导你 👋</div>
+          </div>
+          <div class="composer">
+            <div class="composer-bar">
+              <span class="stage-now" id="courseStageNow">💡 提示阶段</span>
+              <span class="hint-mini" id="courseQuotaNote">按讲义导学</span>
+            </div>
+            <div class="composer-row">
+              <textarea id="courseInput" placeholder="针对这节课提问，Ctrl+Enter 发送…" rows="2"></textarea>
+              <button id="courseSend" class="primary">发送</button>
+            </div>
+            <div class="stage-stepper" id="courseStepper">
+              <button data-stage="hint" class="chip active">💡 提示</button>
+              <button data-stage="walk" class="chip">✏️ 演练</button>
+              <button data-stage="check" class="chip">🛑 检查站</button>
+              <button data-stage="quiz" class="chip">🧪 测验</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -243,6 +275,27 @@
         <div class="settings-actions">
           <button id="saveConfig" class="primary">保存并测试连接</button>
           <span id="configNote"></span>
+        </div>
+
+        <div class="divider"></div>
+        <h3>💳 本地订阅额度</h3>
+        <p class="hint">填你自己的套餐额度，软件按调用扣减；离线导学和本地 Ollama 不扣。数据只存本机。</p>
+        <div class="quota-config">
+          <label>套餐名称</label>
+          <input id="quotaName" placeholder="例如：某中转站月卡">
+          <div class="row-2">
+            <div><label>总额度（0=不限）</label><input id="quotaTotal" type="number" min="0" placeholder="1000000"></div>
+            <div><label>扣费单位</label>
+              <select id="quotaUnit"><option value="token">Token</option><option value="call">调用次数</option></select>
+            </div>
+          </div>
+          <label>备注</label>
+          <input id="quotaNote" placeholder="可选，例如有效期、套餐说明">
+          <div class="settings-actions">
+            <button id="saveQuota" class="primary">保存额度设置</button>
+            <button id="resetQuota" class="ghost">重置已用</button>
+          </div>
+          <div id="quotaDetail" class="quota-detail"></div>
         </div>
       </div>
     </section>
