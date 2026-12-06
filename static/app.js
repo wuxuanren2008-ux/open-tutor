@@ -352,7 +352,43 @@ function updateSubKind() {
   ["chatgpt", "claude", "gemini"].forEach((k) => {
     const el = $("#howto-" + k); if (el) el.style.display = k === kind ? "block" : "none";
   });
+  const btn = $("#oneClickLogin");
+  if (btn) btn.dataset.kind = kind;
 }
+
+// ---------- 一键登录（弹窗登录自动回填）----------
+let loginPollTimer = null;
+$("#oneClickLogin").addEventListener("click", async () => {
+  const kind = $("#subKind").value;
+  const btn = $("#oneClickLogin");
+  btn.disabled = true;
+  $("#loginProgress").style.display = "flex";
+  $("#loginMsg").textContent = "正在打开登录窗口…";
+  $("#subNote").textContent = "";
+  const r = await post("/api/sub/login/start", { kind: kind });
+  if (!r.token) { $("#loginMsg").textContent = "启动失败"; btn.disabled = false; return; }
+  clearInterval(loginPollTimer);
+  loginPollTimer = setInterval(async () => {
+    try {
+      const s = await api("/api/sub/login/status?token=" + r.token);
+      $("#loginMsg").textContent = s.note || "处理中…";
+      if (s.done) {
+        clearInterval(loginPollTimer);
+        btn.disabled = false;
+        $("#loginProgress").style.display = "none";
+        if (s.success) {
+          $("#subNote").textContent = "✅ " + s.note;
+          const meta = await api("/api/meta");
+          fillSettings(meta.config);
+          renderQuota(meta.quota);
+          petCue("done", 0);
+        } else {
+          $("#subNote").textContent = "⚠️ " + s.note + " 可展开下方「手动填写凭据」。";
+        }
+      }
+    } catch (e) { /* 轮询中忽略瞬时错误 */ }
+  }, 1500);
+});
 $("#providerSelect").addEventListener("change", toggleFields);
 $("#saveConfig").addEventListener("click", async () => {
   const patch = { provider: $("#providerSelect").value, base_url: $("#baseUrl").value.trim(),

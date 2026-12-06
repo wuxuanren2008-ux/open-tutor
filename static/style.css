@@ -305,5 +305,14 @@ button.sm{padding:7px 14px;font-size:12px;margin-top:10px}
 .advanced summary{cursor:pointer;color:var(--muted);font-size:12px;padding:6px 0}
 .advanced summary:hover{color:var(--skin)}
 #subNote{margin-top:10px;min-height:18px}
+.login-cta{width:100%;padding:14px;font-size:15px;margin-bottom:10px}
+.login-progress{display:flex;align-items:center;gap:10px;background:var(--skin-soft);
+  border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:13px;color:var(--skin)}
+.spinner{width:16px;height:16px;border:2px solid var(--skin);border-right-color:transparent;
+  border-radius:50%;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.manual-entry{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.manual-entry summary{cursor:pointer;color:var(--muted);font-size:12px;padding:6px 0}
+.manual-entry summary:hover{color:var(--skin)}
 @media(max-width:900px){.dash-grid,.growth-top,.dash-grid.small{grid-template-columns:1fr}
   .live-grid,.plan-grid,.course-layout{grid-template-columns:1fr}.sidebar{width:200px}}

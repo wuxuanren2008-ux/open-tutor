@@ -233,6 +233,21 @@ def main():
     check("订阅凭据脱敏", fake_token not in pub["chatgpt_token"] and pub["chatgpt_token_set"] is True)
     config.save_config({"provider": "offline"})
 
+    section("14. 一键登录助手")
+    import sub_login
+    check("登录 URL 齐全", set(sub_login.LOGIN_URLS) == {"chatgpt", "claude", "gemini"})
+    check("cookie 名非常量占位符", all("{{" not in c for c in
+          sub_login.CHATGPT_COOKIES + sub_login.GOOGLE_COOKIES))
+    check("未知任务状态", sub_login.status("no-such-token")["done"] is True)
+    # 状态读写不崩（先建任务，_set 只更新已存在的任务）
+    with sub_login._LOCK:
+        sub_login._TASKS["tk1"] = {"status": "starting", "note": "", "kind": "chatgpt",
+                                   "done": False, "success": False}
+    sub_login._set("tk1", "waiting", "测试中")
+    check("任务状态读写", sub_login.status("tk1")["status"] == "waiting")
+    with sub_login._LOCK:
+        sub_login._TASKS.pop("tk1", None)
+
     print("\n" + "=" * 40)
     print("结果: %d 通过 / %d 失败" % (passed, failed))
     return 0 if failed == 0 else 1

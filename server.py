@@ -16,6 +16,7 @@ import paths
 import quota
 import sia
 import store
+import sub_login
 import tutor
 
 STATIC = paths.static_dir()
@@ -79,6 +80,9 @@ class Handler(BaseHTTPRequestHandler):
             return ok(self, game.state())
         if path == "/api/quota":
             return ok(self, quota.state())
+        if path == "/api/sub/login/status":
+            token = q.get("token", [""])[0]
+            return ok(self, sub_login.status(token))
         if path == "/api/academy":
             # 科目 → 课程树，附每门课的文稿数与最近文稿
             subjects = {}
@@ -224,6 +228,12 @@ class Handler(BaseHTTPRequestHandler):
             with store._conn() as c:
                 c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
             return ok(self, {"ok": True})
+
+        # ---- 一键登录（弹窗登录自动回填凭据）----
+        if path == "/api/sub/login/start":
+            kind = b.get("kind", "chatgpt")
+            token = sub_login.new_task(kind)
+            return ok(self, {"token": token})
 
         # ---- 本地订阅额度 ----
         if path == "/api/quota/config":

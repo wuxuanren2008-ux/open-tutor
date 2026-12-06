@@ -33,14 +33,15 @@ Sia 是面向留学生的付费 AI 辅导软件：解题对话、白板分步板
 | 来源 | 适合谁 | 怎么配 |
 |---|---|---|
 | **离线导学** | 没网、没密钥、先体验 | 默认，规则式引导，永远可用 |
-| **订阅账号直连** ⭐ | 已买 ChatGPT Plus / Gemini Advanced / Claude Pro | 设置里选订阅类型，粘贴网页登录凭据（获取方法界面里有向导），点「测试连接」 |
+| **订阅账号直连** ⭐ | 已买 ChatGPT Plus / Gemini Advanced / Claude Pro | 设置里选订阅 → 点「一键登录」→ 弹出 Edge 登录 → 登录后凭据自动保存（失败可手动填） |
 | **OpenAI 兼容 API** | 有 DeepSeek / OpenAI / 中转订阅 API Key | 设置页填 Base URL、Key、模型名；或用环境变量 |
 | **本地 Ollama** | 想完全本地、不花钱调 API | 装 Ollama → `ollama pull qwen2.5` → 设置页选 Ollama |
 
 ### 关于订阅账号直连（重要）
 - ChatGPT Plus / Gemini Advanced / Claude Pro 的**会员额度官方不开放给标准 API**（订阅和 API 是两套计费）。要复用你已付的会员额度，只能通过网页版登录凭据调用其内部接口——本项目就是这么做的。
-- 这些是**非官方内部接口，会变动**。所以凭据只存本机、模型名和接口域名可在「高级」里改，并提供「测试连接」随时验证。若某天连不上，多半是接口更新了，把报错发我即可调整。
-- 获取凭据的步骤（access token / sessionKey / Cookie）在设置页对应订阅下有图文说明。
+- **一键登录**：设置里选好订阅，点「🔑 一键登录并自动连接」，会弹出一个独立 Edge 窗口打开对应登录页；你在里面正常登录（含验证码）后，程序自动取回凭据、保存并连上，全程不用手动复制。取凭据用的是本机 Edge 的调试协议（标准库实现，无需额外安装）。
+- 一键登录失败时（如极少数环境拦截调试端口），可展开「手动填写凭据」按向导粘贴。
+- 这些是**非官方内部接口，会变动**。凭据只存本机、脱敏显示；模型名和接口域名可在「高级」里改，并提供「测试连接」随时验证。若某天连不上，多半是接口更新了，把报错发我即可调整。
 
 **API 模式任何 OpenAI 兼容端点都能接**：DeepSeek、OpenAI、通义、Moonshot、本地 LM Studio、自建中转……只要填对 Base URL + 模型名。
 
@@ -84,12 +85,14 @@ open-tutor/
 ├── sia.py              # Sia 形态：四阶段/桌宠台词/板书时间轴/备考计划
 ├── game.py             # 游戏化：积分/等级/签到/徽章/皮肤
 ├── subscriptions.py    # 订阅账号直连：ChatGPT/Gemini/Claude 网页登录态 provider
+├── sub_login.py        # 一键登录：弹窗登录自动取回凭据
+├── cdp_client.py       # 极简 CDP 客户端（标准库驱动本机 Edge）
 ├── quota.py            # 本地额度账本：自己填 key 的 API 用量统计/扣减
 ├── documents.py        # 文稿解析：txt/md/html/docx/pdf → 纯文本
 ├── memory.py           # 间隔复习算法
 ├── store.py            # SQLite 持久化
 ├── curriculum.py       # 内置题库与学科
-├── selftest.py         # 自检（79 项）
+├── selftest.py         # 自检（83 项）
 ├── paths.py            # 统一路径（源码/exe 通吃，数据落 exe 旁）
 ├── desktop.py          # 桌面版入口：内置服务 + Edge 独立窗口
 ├── make_icon.py        # 生成软件图标
