@@ -72,6 +72,7 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 "game": game.state(),
                 "quota": quota.state(),
+                "subscription": config.get_config().get("subscription", "chatgpt"),
                 "stages": sia.stage_meta(),
             })
         if path == "/api/game":
@@ -241,8 +242,9 @@ class Handler(BaseHTTPRequestHandler):
             if not question:
                 return ok(self, {"error": "缺少问题"}, 400)
             p = provider()
-            if not quota.can_use(1 if getattr(p, "unit", "token") == "call" else 1):
-                return ok(self, {"error": "本地订阅额度已用完，请到设置里充值或重置", "quota": quota.state()}, 402)
+            # 只有自己填 key 的 API 才受本地账本额度限制；订阅/离线/本地不拦
+            if getattr(p, "kind", "offline") == "openai" and not quota.can_use(1):
+                return ok(self, {"error": "本地 API 额度已用完，请到设置里调整或重置", "quota": quota.state()}, 402)
             sid = course["session_id"]
             if not sid:
                 import uuid as _uuid

@@ -202,6 +202,37 @@ def main():
     store.delete_course(course_id)
     check("删课程连带文稿", store.get_course(course_id) is None and len(store.list_documents(course_id)) == 0)
 
+    section("13. 订阅账号直连")
+    import subscriptions
+    check("三种订阅 provider", set(config.SUBSCRIPTION_KINDS) ==
+          set(subscriptions.SUBSCRIPTION_PROVIDERS.keys()))
+    # 工厂按类型分发，不串参数
+    cfg_sub = {"subscription": "chatgpt", "chatgpt_token": "tk_test", "claude_session": "sk_test",
+               "gemini_cookies": "ck_test", "subscription_model": "", "subscription_base": ""}
+    p = subscriptions.create_subscription("chatgpt", cfg_sub)
+    check("ChatGPT 工厂", isinstance(p, subscriptions.ChatGPTSubscription) and p.access_token == "tk_test")
+    pc = subscriptions.create_subscription("claude", cfg_sub)
+    check("Claude 工厂", isinstance(pc, subscriptions.ClaudeSubscription) and pc.session_key == "sk_test")
+    pg = subscriptions.create_subscription("gemini", cfg_sub)
+    check("Gemini 工厂", isinstance(pg, subscriptions.GeminiSubscription) and pg.cookies == "ck_test")
+    check("未知订阅回落 None", subscriptions.create_subscription("unknown", cfg_sub) is None)
+    # 无凭据时给出可操作提示，不发网络请求
+    check("无凭据提示", "未填写" in subscriptions.ChatGPTSubscription().chat([{"role": "user", "content": "hi"}]))
+    # Gemini 嵌套回复解析
+    sample = [["ix", "你好，我是 Gemini", None, None], ["x"]]
+    check("Gemini 回复解析", subscriptions._find_reply(sample) == "你好，我是 Gemini")
+    # provider 工厂：subscription 分支
+    check("订阅分支工厂", isinstance(model_provider.create_provider(
+        {"provider": "subscription", "subscription": "chatgpt", "chatgpt_token": "tk"}),
+        subscriptions.ChatGPTSubscription))
+    # 配置脱敏：订阅凭据不明文外泄
+    fake_token = "x" * 32
+    config.save_config({"provider": "subscription", "subscription": "chatgpt",
+                        "chatgpt_token": fake_token})
+    pub = config.public_config()
+    check("订阅凭据脱敏", fake_token not in pub["chatgpt_token"] and pub["chatgpt_token_set"] is True)
+    config.save_config({"provider": "offline"})
+
     print("\n" + "=" * 40)
     print("结果: %d 通过 / %d 失败" % (passed, failed))
     return 0 if failed == 0 else 1

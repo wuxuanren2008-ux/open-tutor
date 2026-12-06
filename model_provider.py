@@ -158,6 +158,10 @@ class OfflineProvider:
 
 def create_provider(cfg):
     kind = cfg.get("provider", "offline")
+    if kind == "subscription":
+        import subscriptions
+        p = subscriptions.create_subscription(cfg.get("subscription", "chatgpt"), cfg)
+        return p or OfflineProvider()
     if kind == "openai":
         return OpenAICompatibleProvider(
             cfg.get("base_url", "https://api.deepseek.com/v1"),
@@ -182,6 +186,9 @@ def test_provider(cfg):
     p = create_provider(cfg)
     if isinstance(p, OfflineProvider):
         return True, "离线模式可用，无需连接"
+    if cfg.get("provider") == "subscription":
+        # 订阅直连用各自 provider 的 test()，给出针对性的错误提示
+        return p.test()
     probe = [
         {"role": "system", "content": "只回复 OK 两个字母。"},
         {"role": "user", "content": "测试连接"},

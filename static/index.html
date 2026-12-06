@@ -254,9 +254,48 @@
         <label>模型来源</label>
         <select id="providerSelect">
           <option value="offline">离线导学（无需网络，规则引导）</option>
+          <option value="subscription">订阅账号直连（复用 ChatGPT / Gemini / Claude 会员额度）</option>
           <option value="openai">OpenAI 兼容 API（DeepSeek / OpenAI / 中转订阅 / LM Studio）</option>
           <option value="ollama">本地 Ollama 模型</option>
         </select>
+
+        <div id="subscriptionFields" class="field-group">
+          <p class="hint">复用你已付费的会员额度：用浏览器里的登录凭据调用网页端。凭据只存本机、脱敏显示；会员接口是内部的，可能会变，可用下方「测试连接」验证。</p>
+          <label>选择订阅</label>
+          <select id="subKind">
+            <option value="chatgpt">ChatGPT（chatgpt.com）</option>
+            <option value="claude">Claude（claude.ai）</option>
+            <option value="gemini">Gemini（gemini.google.com）</option>
+          </select>
+
+          <div class="sub-howto" id="howto-chatgpt">
+            <b>怎么拿 access token：</b>浏览器登录 chatgpt.com → 新标签打开 <code>https://chatgpt.com/api/auth/session</code> → 复制返回 JSON 里的 <code>accessToken</code> 值粘贴到下面。
+          </div>
+          <div class="sub-howto" id="howto-claude" style="display:none">
+            <b>怎么拿 sessionKey：</b>浏览器登录 claude.ai → F12 打开开发者工具 → Application → Cookies → claude.ai → 复制 <code>sessionKey</code> 的值。
+          </div>
+          <div class="sub-howto" id="howto-gemini" style="display:none">
+            <b>怎么拿 Cookie：</b>浏览器登录 gemini.google.com → F12 → Network → 点任意请求 → Request Headers 里整条复制 <code>Cookie</code> 的值。
+          </div>
+
+          <label id="credLabel">Access Token</label>
+          <input id="subCredential" type="password" placeholder="粘贴登录凭据；留空则保留原值">
+
+          <details class="advanced">
+            <summary>高级：模型名 / 接口地址（接口变了在这里改）</summary>
+            <label>模型名（留空用默认）</label>
+            <input id="subModel" placeholder="如 gpt-4o / claude-3-5-sonnet / gemini-2.0-flash">
+            <label>接口域名（留空用官方）</label>
+            <input id="subBase" placeholder="https://chatgpt.com">
+          </details>
+
+          <div class="settings-actions">
+            <button id="testSub" class="ghost">测试连接</button>
+            <button id="saveSub" class="primary">保存订阅设置</button>
+          </div>
+          <div id="subNote" class="hint"></div>
+        </div>
+
         <div id="apiFields" class="field-group">
           <label>Base URL</label>
           <input id="baseUrl" placeholder="https://api.deepseek.com/v1">

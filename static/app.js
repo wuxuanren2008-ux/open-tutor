@@ -16,7 +16,7 @@ function toast(msg) {
   document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
 }
 function status(msg) { $("#statusPill").textContent = "● " + msg; }
-function providerName(p) { return { offline: "离线导学", openai: "API 模式", ollama: "本地模型" }[p] || p; }
+function providerName(p) { return { offline: "离线导学", openai: "API 模式", ollama: "本地模型", subscription: "订阅账号" }[p] || p; }
 
 function md(text) {
   return (text || "")
@@ -55,6 +55,7 @@ function applySkin(game) {
 async function init() {
   const meta = await api("/api/meta");
   state.provider = meta.config.provider;
+  state.subscription = meta.config.subscription || "chatgpt";
   state.game = meta.game;
   applySkin(meta.game);
 
@@ -326,12 +327,31 @@ function fillSettings(cfg) {
   $("#modelName").value = cfg.model || "";
   $("#ollamaUrl").value = cfg.ollama_base_url || "";
   $("#ollamaModel").value = cfg.ollama_model || "";
+  // 订阅字段
+  const kind = cfg.subscription || "chatgpt";
+  $("#subKind").value = kind;
+  $("#subCredential").value = "";
+  $("#subModel").value = cfg.subscription_model || "";
+  $("#subBase").value = cfg.subscription_base || "";
+  updateSubKind();
+  const set = { chatgpt: cfg.chatgpt_token_set, claude: cfg.claude_session_set, gemini: cfg.gemini_cookies_set }[kind];
+  $("#subCredential").placeholder = set ? "已保存凭据（留空保留）；填新的则覆盖" : "粘贴登录凭据";
   toggleFields();
 }
 function toggleFields() {
   const p = $("#providerSelect").value;
   $("#apiFields").style.display = p === "openai" ? "block" : "none";
   $("#ollamaFields").style.display = p === "ollama" ? "block" : "none";
+  $("#subscriptionFields").style.display = p === "subscription" ? "block" : "none";
+}
+function updateSubKind() {
+  const kind = $("#subKind").value;
+  const label = { chatgpt: "Access Token", claude: "Session Key", gemini: "Cookie 串" }[kind];
+  $("#credLabel").textContent = label;
+  $("#subBase").placeholder = { chatgpt: "https://chatgpt.com", claude: "https://claude.ai", gemini: "https://gemini.google.com" }[kind];
+  ["chatgpt", "claude", "gemini"].forEach((k) => {
+    const el = $("#howto-" + k); if (el) el.style.display = k === kind ? "block" : "none";
+  });
 }
 $("#providerSelect").addEventListener("change", toggleFields);
 $("#saveConfig").addEventListener("click", async () => {
@@ -347,9 +367,58 @@ $("#saveConfig").addEventListener("click", async () => {
   if (r.ok) petCue("done", 0);
 });
 
+// ---------- 订阅账号直连 ----------
+$("#subKind").addEventListener("change", async () => {
+  updateSubKind();
+  // 切换订阅时，凭据框占位按“是否已保存”更新
+  const meta = await api("/api/meta");
+  const kind = $("#subKind").value;
+  const set = { chatgpt: meta.config.chatgpt_token_set, claude: meta.config.claude_session_set, gemini: meta.config.gemini_cookies_set }[kind];
+  $("#subCredential").placeholder = set ? "已保存凭据（留空保留）；填新的则覆盖" : "粘贴登录凭据";
+  $("#subNote").textContent = "";
+});
+function subscriptionPatch() {
+  const kind = $("#subKind").value;
+  const cred = $("#subCredential").value.trim();
+  const patch = { provider: "subscription", subscription: kind,
+    subscription_model: $("#subModel").value.trim(), subscription_base: $("#subBase").value.trim() };
+  if (cred) {
+    if (kind === "chatgpt") patch.chatgpt_token = cred;
+    else if (kind === "claude") patch.claude_session = cred;
+    else if (kind === "gemini") patch.gemini_cookies = cred;
+  }
+  return patch;
+}
+$("#saveSub").addEventListener("click", async () => {
+  $("#subNote").textContent = "保存中…";
+  const r = await post("/api/config", subscriptionPatch());
+  state.provider = r.config.provider;
+  fillSettings(r.config);
+  $("#subNote").textContent = "订阅设置已保存。建议点「测试连接」确认可用。";
+  status("就绪 · 订阅账号");
+});
+$("#testSub").addEventListener("click", async () => {
+  // 先把当前填写保存，再测试
+  $("#subNote").textContent = "保存并测试中，可能需要几十秒…";
+  await post("/api/config", subscriptionPatch());
+  const r = await post("/api/test-model", {});
+  $("#subNote").textContent = (r.ok ? "✅ " : "⚠️ ") + r.note;
+  if (r.ok) petCue("done", 0);
+});
+
 // ---------- 本地订阅额度 ----------
 function renderQuota(q) {
   if (!q) return;
+  if (state.provider === "subscription") {
+    const sub = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" }[state.subscription || "chatgpt"] || "会员";
+    $("#qmName").textContent = sub + " 会员";
+    $("#qmNum").textContent = "订阅额度";
+    $("#qmBar").style.width = "100%";
+    $("#qmBar").style.background = "";
+    if ($("#quotaDetail")) $("#quotaDetail").innerHTML =
+      `<b>${sub} 会员额度</b>：由订阅方管理，本软件不扣本地账本。<br><span class="sub">本地已发起 ${q.local_calls || 0} 次调用</span>`;
+    return;
+  }
   const num = q.unlimited ? "不限" : `${q.remaining} / ${q.total} ${q.unit_label}`;
   $("#qmName").textContent = q.name || "我的套餐";
   $("#qmNum").textContent = num;

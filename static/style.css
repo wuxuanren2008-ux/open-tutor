@@ -294,5 +294,16 @@ button.sm{padding:7px 14px;font-size:12px;margin-top:10px}
 .quota-detail{margin-top:14px;padding:12px 14px;background:var(--skin-soft);border-radius:10px;
   font-size:13px;line-height:1.8}
 .quota-detail b{color:var(--skin)}
+
+/* 订阅账号直连 */
+.sub-howto{background:var(--skin-soft);border-radius:10px;padding:11px 14px;margin:10px 0;
+  font-size:12px;line-height:1.8;color:var(--ink)}
+.sub-howto b{color:var(--skin)}
+.sub-howto code{background:#fff;padding:1px 6px;border-radius:5px;color:var(--skin);
+  font-family:Consolas,monospace;word-break:break-all}
+.advanced{margin:12px 0;border-top:1px solid var(--line);padding-top:10px}
+.advanced summary{cursor:pointer;color:var(--muted);font-size:12px;padding:6px 0}
+.advanced summary:hover{color:var(--skin)}
+#subNote{margin-top:10px;min-height:18px}
 @media(max-width:900px){.dash-grid,.growth-top,.dash-grid.small{grid-template-columns:1fr}
   .live-grid,.plan-grid,.course-layout{grid-template-columns:1fr}.sidebar{width:200px}}

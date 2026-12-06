@@ -51,6 +51,7 @@ def state():
         "unlimited": total <= 0,
         "note": p.get("note", ""),
         "last_charge": store.get_progress("quota_last_charge", ""),
+        "local_calls": int(store.get_progress("local_calls", "0") or 0),
         "percent": min(100, round(used / total * 100)) if total > 0 else 0,
     }
 
@@ -101,12 +102,17 @@ def can_use(amount=1):
 
 
 def charge_for_provider(provider, usage=None):
-    """按 provider 类型决定扣费：离线/本地 Ollama 不扣；API 按 usage token 扣。
+    """按 provider 类型决定扣减：
+    - openai（自己填 key 的 API / 中转）：按 usage token 扣本地账本
+    - subscription（复用会员额度）：会员额度在订阅方，本地只记次数，不扣账本
+    - offline / ollama：不扣
 
-    返回 (是否允许, 扣减量, 状态)。调用前先 can_use 预判，调用后按实际 usage 扣。
+    返回 (是否允许, 扣减量, 状态)。
     """
     kind = getattr(provider, "kind", "offline")
     if kind != "openai":
+        # 订阅/离线/本地：记一次调用，不扣本地额度
+        store.bump_counter("local_calls", 1)
         return True, 0, state()
     amount = 1
     if getattr(provider, "unit", "token") == "token" and isinstance(usage, dict):

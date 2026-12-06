@@ -21,9 +21,17 @@ DEFAULTS = {
     "timeout": 60,
     "ollama_base_url": "http://127.0.0.1:11434",
     "ollama_model": "qwen2.5",
+    # 订阅账号直连（复用网页版登录态与会员额度）
+    "subscription": "chatgpt",      # chatgpt | claude | gemini
+    "chatgpt_token": "",            # chatgpt.com 的 access token
+    "claude_session": "",           # claude.ai 的 sessionKey cookie
+    "gemini_cookies": "",           # gemini.google.com 的 Cookie 串
+    "subscription_model": "",       # 留空用默认；接口变了也可在这里改
+    "subscription_base": "",        # 留空用官方域名；可填自定义端点
 }
 
-PROVIDERS = ("offline", "openai", "ollama")
+PROVIDERS = ("offline", "openai", "ollama", "subscription")
+SUBSCRIPTION_KINDS = ("chatgpt", "claude", "gemini")
 
 
 def _load_file():
@@ -66,13 +74,20 @@ def save_config(patch):
 
 
 def public_config():
-    """给前端的配置，密钥脱敏。"""
+    """给前端的配置，所有密钥/凭据脱敏。"""
     cfg = get_config()
-    key = cfg.get("api_key", "")
-    if key:
-        cfg["api_key"] = key[:4] + "*" * max(0, len(key) - 8) + key[-4:]
-        cfg["api_key_set"] = True
-    else:
-        cfg["api_key"] = ""
-        cfg["api_key_set"] = False
+
+    def mask(field, flag):
+        v = cfg.get(field, "")
+        if v:
+            cfg[field] = v[:4] + "*" * max(0, min(len(v) - 8, 12)) + v[-4:]
+            cfg[flag] = True
+        else:
+            cfg[field] = ""
+            cfg[flag] = False
+
+    mask("api_key", "api_key_set")
+    mask("chatgpt_token", "chatgpt_token_set")
+    mask("claude_session", "claude_session_set")
+    mask("gemini_cookies", "gemini_cookies_set")
     return cfg

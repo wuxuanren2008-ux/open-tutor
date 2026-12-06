@@ -24,23 +24,30 @@ Sia 是面向留学生的付费 AI 辅导软件：解题对话、白板分步板
 - 📚 **学习产物**：对话一键整理成笔记 / 解题过程 / 抽认卡，带版本号（对应 artifact_versions）
 - 🎯 **备考计划**：选考试 → 定目标 → 按天计划 → 预测分，可注入薄弱知识点（对应 test-prep）
 - 🏆 **游戏化**：积分、等级、连续签到、徽章（对应 Sia 的 points / streak / badges / today）
-- 💳 **本地订阅额度**：填你自己的套餐总额与扣费单位（Token / 次），API 调用按实际 token 扣减，侧栏和设置页能看到已用/剩余；离线导学与本地 Ollama 不扣费
-- ⚙️ **三种模型来源**，随时切换（对应 Sia 把模型调用放在服务端，这里交给你自己）
+- 💳 **订阅账号直连**：复用你已付费的 ChatGPT / Gemini / Claude **网页会员额度**来驱动导学（用你浏览器里的登录凭据）；凭据只存本机、脱敏显示，带「测试连接」
+- 🔑 **API / 本地模型**：也能接自己的 API Key（DeepSeek 等）或本地 Ollama；自己填 key 的模式可用本地额度账本控制用量
+- ⚙️ **四种模型来源**，随时切换（对应 Sia 把模型调用放在服务端，这里交给你自己）
 
-## 三种模型来源
+## 四种模型来源
 
 | 来源 | 适合谁 | 怎么配 |
 |---|---|---|
 | **离线导学** | 没网、没密钥、先体验 | 默认，规则式引导，永远可用 |
-| **OpenAI 兼容 API** | 有 DeepSeek / OpenAI / 中转订阅 | 设置页填 Base URL、Key、模型名；或用环境变量 |
+| **订阅账号直连** ⭐ | 已买 ChatGPT Plus / Gemini Advanced / Claude Pro | 设置里选订阅类型，粘贴网页登录凭据（获取方法界面里有向导），点「测试连接」 |
+| **OpenAI 兼容 API** | 有 DeepSeek / OpenAI / 中转订阅 API Key | 设置页填 Base URL、Key、模型名；或用环境变量 |
 | **本地 Ollama** | 想完全本地、不花钱调 API | 装 Ollama → `ollama pull qwen2.5` → 设置页选 Ollama |
 
-**任何 OpenAI 兼容端点都能接**：DeepSeek(`https://api.deepseek.com/v1`)、OpenAI(`https://api.openai.com/v1`)、通义、Moonshot、本地 LM Studio、自建中转订阅……只要填对 Base URL + 模型名。
+### 关于订阅账号直连（重要）
+- ChatGPT Plus / Gemini Advanced / Claude Pro 的**会员额度官方不开放给标准 API**（订阅和 API 是两套计费）。要复用你已付的会员额度，只能通过网页版登录凭据调用其内部接口——本项目就是这么做的。
+- 这些是**非官方内部接口，会变动**。所以凭据只存本机、模型名和接口域名可在「高级」里改，并提供「测试连接」随时验证。若某天连不上，多半是接口更新了，把报错发我即可调整。
+- 获取凭据的步骤（access token / sessionKey / Cookie）在设置页对应订阅下有图文说明。
+
+**API 模式任何 OpenAI 兼容端点都能接**：DeepSeek、OpenAI、通义、Moonshot、本地 LM Studio、自建中转……只要填对 Base URL + 模型名。
 
 ### 密钥安全
-- 密钥**只存本机** `data/config.json`（已加入 `.gitignore`），或走环境变量 `OPEN_TUTOR_API_KEY`（优先级更高）。
-- 前端展示一律脱敏，日志和输出中从不打印密钥。
-- **不要把填了密钥的 config.json 提交或分享。**
+- 所有密钥/凭据**只存本机** `data/config.json`（已加入 `.gitignore`），API Key 也可走环境变量 `OPEN_TUTOR_API_KEY`（优先级更高）。
+- 前端展示一律脱敏，日志和输出中从不打印密钥/凭据。
+- **不要把填了凭据的 config.json 提交或分享。**
 
 ## 快速开始
 
@@ -76,12 +83,13 @@ open-tutor/
 ├── tutor.py            # 导学、白板、产物生成
 ├── sia.py              # Sia 形态：四阶段/桌宠台词/板书时间轴/备考计划
 ├── game.py             # 游戏化：积分/等级/签到/徽章/皮肤
-├── quota.py            # 本地订阅额度账本：配置/扣减/重置
+├── subscriptions.py    # 订阅账号直连：ChatGPT/Gemini/Claude 网页登录态 provider
+├── quota.py            # 本地额度账本：自己填 key 的 API 用量统计/扣减
 ├── documents.py        # 文稿解析：txt/md/html/docx/pdf → 纯文本
 ├── memory.py           # 间隔复习算法
 ├── store.py            # SQLite 持久化
 ├── curriculum.py       # 内置题库与学科
-├── selftest.py         # 自检（70 项）
+├── selftest.py         # 自检（79 项）
 ├── paths.py            # 统一路径（源码/exe 通吃，数据落 exe 旁）
 ├── desktop.py          # 桌面版入口：内置服务 + Edge 独立窗口
 ├── make_icon.py        # 生成软件图标
