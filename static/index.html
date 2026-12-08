@@ -60,8 +60,12 @@
         </div>
         <div class="hero-actions">
           <button class="primary lg" id="newCourseBtn">＋ 新建课程</button>
+          <button class="ghost lg" id="importFolderBtn" title="选一个本地文件夹，每篇讲义自动变成一课">📁 导入文件夹</button>
+          <input type="file" id="importFolderInput" webkitdirectory directory multiple hidden>
         </div>
       </header>
+
+      <div id="importPanel" class="import-panel" hidden></div>
 
       <div id="courseCenter" class="course-center"></div>
 

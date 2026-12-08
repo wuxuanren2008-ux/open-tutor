@@ -10,6 +10,7 @@ import config
 import curriculum
 import documents
 import game
+import importer
 import memory
 import model_provider
 import paths
@@ -84,14 +85,15 @@ class Handler(BaseHTTPRequestHandler):
             token = q.get("token", [""])[0]
             return ok(self, sub_login.status(token))
         if path == "/api/academy":
-            # 科目 → 课程树，附每门课的文稿数与最近文稿
+            # 科目 → 课程树，附每门课的文稿数与最近文稿；课程按 sort_order 升序（第1课→第N课）
             subjects = {}
             for c in store.list_courses():
                 key = c["subject"] or "未分科"
                 docs = store.list_documents(c["id"])
                 subjects.setdefault(key, []).append({
                     "id": c["id"], "title": c["title"], "session_id": c["session_id"],
-                    "created_at": c["created_at"], "doc_count": len(docs),
+                    "created_at": c["created_at"], "sort_order": c.get("sort_order", 0),
+                    "doc_count": len(docs),
                     "docs": [{"id": d["id"], "filename": d["filename"], "chars": d["chars"]} for d in docs]})
             return ok(self, {"subjects": [{"name": k, "courses": v} for k, v in subjects.items()]})
         if path == "/api/course":
@@ -211,6 +213,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/course/delete":
             store.delete_course(b.get("id", ""))
             return ok(self, {"ok": True})
+
+        if path == "/api/course/import":
+            # 文件夹批量导入：每篇文档 → 一门课，标题「第N课 · XXX」，按 N 升序展示
+            result = importer.import_folder(b.get("files") or [], (b.get("subject") or "").strip())
+            return ok(self, result, 200 if result.get("ok") else 400)
 
         if path == "/api/document/upload":
             cid = b.get("course_id", "")

@@ -259,6 +259,25 @@ button.sm{padding:7px 14px;font-size:12px;margin-top:10px}
 .course-card h4{margin:8px 0 4px;font-size:15px}
 .course-card .cc-meta{color:var(--muted);font-size:11.5px}
 .course-card .cc-docs{margin-top:10px;color:var(--skin);font-size:11.5px}
+.course-card .cc-order{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;
+  border-radius:999px;background:var(--skin);color:#fff;font-size:11.5px;font-weight:700;line-height:1}
+
+/* 导入文件夹 */
+.import-panel{margin:0 0 16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;
+  background:var(--card,#fff);display:grid;gap:10px}
+.import-panel[hidden]{display:none}
+.import-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.import-row b{font-size:14.5px}
+.import-row .sub{flex:1 1 220px;min-width:180px}
+.import-tip{font-size:11.5px;color:var(--muted)}
+.import-progress{display:grid;gap:6px}
+.import-progress[hidden]{display:none}
+.import-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.import-bar span{display:block;height:100%;width:0;border-radius:999px;background:var(--skin);
+  transition:width .25s ease}
+.import-list{margin:0;padding-left:22px;display:grid;gap:4px;max-height:260px;overflow:auto}
+.import-list li{font-size:12.5px}
+.import-list li .sub{display:block;font-size:11px;color:var(--muted)}
 .course-empty{border:2px dashed var(--line);border-radius:16px;padding:30px;text-align:center;
   color:var(--muted);line-height:1.8}
 .new-course-form{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}

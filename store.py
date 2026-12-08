@@ -34,11 +34,15 @@ def init():
             key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS courses (
             id TEXT PRIMARY KEY, subject TEXT, title TEXT,
-            session_id TEXT, created_at TEXT);
+            session_id TEXT, created_at TEXT, sort_order INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS documents (
             id INTEGER PRIMARY KEY AUTOINCREMENT, course_id TEXT,
             filename TEXT, content TEXT, size INTEGER, created_at TEXT);
         """)
+        # 旧库兼容：courses 表可能是没有 sort_order 的版本，补一列（默认 0）
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(courses)")]
+        if "sort_order" not in cols:
+            c.execute("ALTER TABLE courses ADD COLUMN sort_order INTEGER DEFAULT 0")
 
 
 def _now():
@@ -142,19 +146,25 @@ def bump_counter(key, amount=1):
 
 
 # ---- courses（科目下的课程）----
-def create_course(cid, subject, title, session_id=""):
+def create_course(cid, subject, title, session_id="", sort_order=None):
+    """建课。sort_order 为 None 时取该科目当前最大值 +1，保证「按创建顺序从前往后」而不是倒序。"""
     with _conn() as c:
-        c.execute("INSERT INTO courses(id,subject,title,session_id,created_at) VALUES (?,?,?,?,?)",
-                  (cid, subject, title, session_id, _now()))
+        if sort_order is None:
+            row = c.execute("SELECT MAX(sort_order) m FROM courses WHERE subject=?", (subject,)).fetchone()
+            sort_order = (row["m"] or 0) + 1
+        c.execute("INSERT INTO courses(id,subject,title,session_id,created_at,sort_order) "
+                  "VALUES (?,?,?,?,?,?)", (cid, subject, title, session_id, _now(), int(sort_order)))
     return cid
 
 
 def list_courses(subject=None):
+    """按 sort_order 升序（第1课→第2课…），同序时按创建时间升序兜底。"""
     with _conn() as c:
         if subject:
-            rows = c.execute("SELECT * FROM courses WHERE subject=? ORDER BY created_at DESC", (subject,))
+            rows = c.execute("SELECT * FROM courses WHERE subject=? "
+                             "ORDER BY sort_order ASC, created_at ASC", (subject,))
         else:
-            rows = c.execute("SELECT * FROM courses ORDER BY created_at DESC")
+            rows = c.execute("SELECT * FROM courses ORDER BY sort_order ASC, created_at ASC")
         return [dict(r) for r in rows]
 
 

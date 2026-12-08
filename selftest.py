@@ -248,6 +248,91 @@ def main():
     with sub_login._LOCK:
         sub_login._TASKS.pop("tk1", None)
 
+    section("15. 文件夹批量导入")
+    import base64 as _b64
+    import importer
+
+    # 文件名清洗：序号前缀要剥掉，正文保留
+    check("剥 01_ 前缀", importer.clean_title("01_函数极限.txt") == "函数极限")
+    check("剥 第1章 前缀", importer.clean_title("第1章 导数与微分.md") == "导数与微分")
+    check("剥 第2讲 前缀", importer.clean_title("第2讲-不定积分.txt") == "不定积分")
+    check("剥 1）前缀", importer.clean_title("1）概率初步.txt") == "概率初步")
+    check("剥 一、前缀", importer.clean_title("一、集合论.txt") == "集合论")
+    check("剥 Lesson 前缀", importer.clean_title("Lesson 3_Vectors.txt") == "Vectors")
+    check("无前缀保留原名", importer.clean_title("线性代数入门.txt") == "线性代数入门")
+    check("剥多层前缀", importer.clean_title("01_第1讲_极限.txt") == "极限")
+    check("课标题带第N课", importer.lesson_title(3, "03_定积分.txt") == "第3课 · 定积分")
+
+    # 后缀白名单
+    check("txt 支持", importer.is_supported("a.txt"))
+    check("docx 支持", importer.is_supported("a.DOCX"))
+    check("png 不支持", not importer.is_supported("a.png"))
+    check("无后缀不支持", not importer.is_supported("README"))
+
+    # 自然排序：10 不能排在 2 前面
+    names = ["10_c.txt", "2_b.txt", "1_a.txt"]
+    ordered = sorted(names, key=importer.sort_key)
+    check("自然排序 1<2<10", ordered == ["1_a.txt", "2_b.txt", "10_c.txt"])
+
+    # 科目推断：请求未指定时取顶层文件夹名
+    check("科目取顶层目录", importer._subject_of("高数/第1章.txt", "") == "高数")
+    check("科目请求优先", importer._subject_of("高数/第1章.txt", "自定科目") == "自定科目")
+    check("科目兜底", importer._subject_of("第1章.txt", "") == "导入课程")
+
+    # 端到端：3 篇讲义 + 1 个不支持类型
+    def _mk(name, body):
+        return {"path": name, "content_b64": _b64.b64encode(body.encode("utf-8")).decode()}
+
+    store.init()
+    before_ids = {c["id"] for c in store.list_courses()}
+    res = importer.import_folder([
+        _mk("离散数学/03_图论.txt", "图的定义与欧拉回路"),
+        _mk("离散数学/01_集合.txt", "集合的基本运算"),
+        _mk("离散数学/02_关系.txt", "二元关系的性质"),
+        _mk("离散数学/截图.png", "not a doc"),
+    ], subject="")
+    check("导入成功计数", res["ok"] is True and res["imported"] == 3)
+    check("跳过不支持类型", res["skipped"] == 1)
+    check("科目自动取文件夹名", res["subjects"] == ["离散数学"])
+    check("按文件名序号建课", [c["title"] for c in res["courses"]] ==
+          ["第1课 · 集合", "第2课 · 关系", "第3课 · 图论"])
+    # 课程中心读出来的顺序必须是 1→2→3（不是 DESC 倒置）
+    listed = [c for c in store.list_courses("离散数学") if c["id"] not in before_ids]
+    check("列表顺序第1课在前", [c["title"] for c in listed] ==
+          ["第1课 · 集合", "第2课 · 关系", "第3课 · 图论"])
+    check("sort_order 递增", [c["sort_order"] for c in listed] == [1, 2, 3])
+    # 每课文稿都注入了，能进导学
+    check("每课有文稿", all(store.get_course_documents_text(c["id"]) for c in listed))
+    check("文稿内容正确", "欧拉回路" in store.get_course_documents_text(listed[2]["id"]))
+    check("导入可指定科目", importer.import_folder(
+        [_mk("任意/01_一课.txt", "内容")], subject="自定科目")["subjects"] == ["自定科目"])
+    check("空列表不报错", importer.import_folder([])["imported"] == 0)
+    check("超量拒绝", importer.import_folder([{"path": "a.txt", "content_b64": ""}] * 301)["ok"] is False)
+    # 清理导入的课程，保持后续用例干净
+    for c in store.list_courses():
+        if c["id"] not in before_ids:
+            store.delete_course(c["id"])
+
+    section("16. 课程排序（sort_order）")
+    store.init()
+    # 老库兼容：sort_order 列必须存在
+    with store._conn() as _c:
+        cols = [r["name"] for r in _c.execute("PRAGMA table_info(courses)")]
+    check("courses 有 sort_order 列", "sort_order" in cols)
+    base = {c["id"] for c in store.list_courses()}
+    store.create_course("c-ord-a", "排序科目", "第1课 · A")
+    store.create_course("c-ord-b", "排序科目", "第2课 · B")
+    store.create_course("c-ord-c", "排序科目", "第3课 · C")
+    ordered = [c["title"] for c in store.list_courses("排序科目")]
+    check("新建课程按创建顺序", ordered == ["第1课 · A", "第2课 · B", "第3课 · C"])
+    check("新建课程自动递增 sort_order",
+          [c["sort_order"] for c in store.list_courses("排序科目")] == [1, 2, 3])
+    store.create_course("c-ord-d", "排序科目", "第4课 · D", sort_order=4)
+    check("显式指定 sort_order", store.get_course("c-ord-d")["sort_order"] == 4)
+    for cid in ("c-ord-a", "c-ord-b", "c-ord-c", "c-ord-d"):
+        store.delete_course(cid)
+    check("清理后无残留", not store.list_courses("排序科目"))
+
     print("\n" + "=" * 40)
     print("结果: %d 通过 / %d 失败" % (passed, failed))
     return 0 if failed == 0 else 1

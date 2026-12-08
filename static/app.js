@@ -495,13 +495,18 @@ async function loadCourseCenter() {
   }
   box.innerHTML = groups.map((g) => {
     const initial = (g.name || "课").slice(0, 1);
-    const cards = g.courses.map((c) =>
-      `<div class="course-card" data-cid="${c.id}">
-         <div class="cc-top"><span class="cc-icon">📘</span><span class="cc-del" data-del="${c.id}">✕</span></div>
-         <h4>${c.title}</h4>
+    const cards = g.courses.map((c) => {
+      // 导入的课程标题形如「第3课 · 导数」，把序号提出来做成角标
+      const m = /^第(\d+)课\s*·\s*(.*)$/.exec(c.title || "");
+      const order = m ? `<span class="cc-order">${m[1]}</span>` : "";
+      const shown = m ? m[2] : c.title;
+      return `<div class="course-card" data-cid="${c.id}">
+         <div class="cc-top"><span class="cc-icon">📘</span>${order}<span class="cc-del" data-del="${c.id}">✕</span></div>
+         <h4>${shown}</h4>
          <div class="cc-meta">${c.created_at ? c.created_at.slice(0, 10) : ""}</div>
          <div class="cc-docs">📄 ${c.doc_count} 篇讲义</div>
-       </div>`).join("");
+       </div>`;
+    }).join("");
     return `<div class="subject-block">
       <div class="subject-title"><span class="subj-icon">${initial}</span>${g.name}</div>
       <div class="course-grid">${cards}</div></div>`;
@@ -541,6 +546,132 @@ $("#newCourseBtn").addEventListener("click", async () => {
     wrap.remove(); toast("课程已创建"); openCourse(r.id);
   });
   $("#ncSubject").focus();
+});
+
+// ---------- 导入文件夹：每篇讲义 → 一课 ----------
+const IMPORT_EXT = [".txt", ".md", ".markdown", ".json", ".csv", ".html", ".htm", ".xml", ".docx", ".pdf"];
+const IMPORT_MAX_FILES = 300;
+
+function importPanel(html) {
+  const p = $("#importPanel");
+  p.hidden = false;
+  p.innerHTML = html;
+  return p;
+}
+
+function readFileB64(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+$("#importFolderBtn").addEventListener("click", () => {
+  const p = $("#importPanel");
+  p.hidden = false;
+  p.innerHTML = `<div class="import-row">
+      <b>导入文件夹</b>
+      <span class="sub">选一个文件夹，里面每篇讲义会变成一课，按「第1课 → 第2课 → …」顺序排列。</span>
+      <button class="primary sm" id="importPick">选择文件夹</button>
+      <button class="ghost sm" id="importCancel">取消</button>
+    </div>
+    <div class="sub import-tip">支持 ${IMPORT_EXT.join(" ")}；其他类型会跳过。单次最多 ${IMPORT_MAX_FILES} 个文件。</div>`;
+  $("#importPick").addEventListener("click", () => $("#importFolderInput").click());
+  $("#importCancel").addEventListener("click", () => { p.hidden = true; p.innerHTML = ""; });
+});
+
+$("#importFolderInput").addEventListener("change", async (e) => {
+  const picked = Array.from(e.target.files || []);
+  e.target.value = "";
+  if (!picked.length) return;
+
+  const supported = picked.filter((f) => IMPORT_EXT.includes(("." + f.name.split(".").pop()).toLowerCase()));
+  if (!supported.length) {
+    importPanel(`<div class="import-row"><b>没有可导入的文件</b>
+      <span class="sub">所选文件夹里没有 ${IMPORT_EXT.join(" / ")} 类型的讲义。</span>
+      <button class="ghost sm" id="importClose">知道了</button></div>`);
+    $("#importClose").addEventListener("click", () => { $("#importPanel").hidden = true; });
+    return;
+  }
+  if (supported.length > IMPORT_MAX_FILES) {
+    importPanel(`<div class="import-row"><b>文件太多</b>
+      <span class="sub">选中 ${supported.length} 个可用文件，单次最多 ${IMPORT_MAX_FILES} 个。请先整理文件夹或分批导入。</span>
+      <button class="ghost sm" id="importClose">知道了</button></div>`);
+    $("#importClose").addEventListener("click", () => { $("#importPanel").hidden = true; });
+    return;
+  }
+
+  // 科目名默认取所选文件夹的顶层名（webkitRelativePath 第一段）
+  const rel = supported[0].webkitRelativePath || "";
+  const folderName = rel.includes("/") ? rel.split("/")[0] : "";
+  const meta = await api("/api/meta");
+  const subjOpts = (meta.subjects || []).map((s) => `<option value="${s}">${s}</option>`).join("");
+  importPanel(`<div class="import-row">
+      <b>准备导入 ${supported.length} 篇讲义</b>
+      <span class="sub">每篇会变成一课，标题自动加「第N课 · 」。科目默认取文件夹名，可改。</span>
+    </div>
+    <div class="import-row">
+      <input id="importSubject" list="importSubjList" value="${folderName || "导入课程"}" placeholder="科目名" style="flex:1">
+      <datalist id="importSubjList">${subjOpts}</datalist>
+      <button class="primary sm" id="importGo">开始导入</button>
+      <button class="ghost sm" id="importAbort">取消</button>
+    </div>
+    <div id="importProgress" class="import-progress" hidden>
+      <div class="import-bar"><span id="importBarFill"></span></div>
+      <div class="sub" id="importStatus">准备中…</div>
+    </div>`);
+  $("#importAbort").addEventListener("click", () => { $("#importPanel").hidden = true; });
+
+  $("#importGo").addEventListener("click", async () => {
+    const subject = ($("#importSubject").value || "").trim();
+    $("#importGo").disabled = true;
+    $("#importAbort").disabled = true;
+    $("#importProgress").hidden = false;
+    const fill = $("#importBarFill");
+    const label = $("#importStatus");
+
+    const files = [];
+    for (let i = 0; i < supported.length; i++) {
+      const f = supported[i];
+      const b64 = await readFileB64(f);
+      files.push({ path: f.webkitRelativePath || f.name, content_b64: b64 });
+      const pct = Math.round(((i + 1) / supported.length) * 70);
+      fill.style.width = pct + "%";
+      label.textContent = `读取文件 ${i + 1} / ${supported.length}：${f.name}`;
+    }
+    fill.style.width = "75%";
+    label.textContent = "正在解析并建课…";
+    status("导入文件夹…");
+
+    const r = await post("/api/course/import", { files, subject });
+    fill.style.width = "100%";
+
+    if (r.error) {
+      label.textContent = "导入失败：" + r.error;
+      $("#importGo").disabled = false;
+      $("#importAbort").disabled = false;
+      status("就绪");
+      return;
+    }
+
+    const skipped = r.skipped_files || [];
+    importPanel(`<div class="import-row">
+        <b>导入完成：成功 ${r.imported} 课${r.skipped ? "，跳过 " + r.skipped + " 个" : ""}</b>
+        <span class="sub">科目：${(r.subjects || []).join("、") || subject || "导入课程"}</span>
+        <button class="ghost sm" id="importClose">收起</button>
+      </div>
+      ${(r.courses || []).length ? `<ol class="import-list">${r.courses.map((c) =>
+        `<li><b>${c.title}</b><span class="sub">${c.chars} 字 · ${c.source}</span></li>`).join("")}</ol>` : ""}
+      ${skipped.length ? `<div class="sub import-tip">已跳过：${skipped.map((s) =>
+        `${s.name}（${s.reason}）`).join("；")}</div>` : ""}`);
+    $("#importClose").addEventListener("click", () => { $("#importPanel").hidden = true; });
+    status("就绪");
+    toast(`已导入 ${r.imported} 课`);
+    petCue("board", 0);
+    loadCourseCenter();
+  });
 });
 
 async function openCourse(cid) {
